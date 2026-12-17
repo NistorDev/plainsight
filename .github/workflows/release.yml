@@ -39,7 +39,10 @@ jobs:
       - run: rustup update stable
       - run: rustup default stable
       - run: rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
-      - run: pipx install cargo-zigbuild && pipx inject cargo-zigbuild ziglang
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+      - run: pipx install cargo-zigbuild && zig version && cargo zigbuild --version
       - run: cargo test --release --locked
       - run: |
           mkdir out
@@ -70,7 +73,10 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: 'out/plainsight-*,out/pmon-*,out/SHA256SUMS.txt'
+          subject-path: |
+            out/plainsight-*
+            out/pmon-*
+            out/SHA256SUMS.txt
       - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
