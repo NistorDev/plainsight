@@ -42,7 +42,7 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.14.1
-      - run: pipx install cargo-zigbuild && zig version && cargo zigbuild --version
+      - run: pipx install cargo-zigbuild && zig version
       - run: cargo test --release --locked
       - run: |
           mkdir out
