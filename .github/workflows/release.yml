@@ -1,0 +1,76 @@
+# At every `vX.Y.Z` tag it builds, attests, and publishes the release; Plainsight finds it automatically.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+env:
+  PLAINSIGHT_REPO: ${{ github.repository }}
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify tag matches Cargo.toml and flake.nix
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          tr -d '\r' < Cargo.toml | grep -qx "version = \"$VER\""
+          tr -d '\r' < flake.nix | grep -Eq "version = \"$VER\";"
+      - run: rustup update stable
+      - run: rustup default stable
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - shell: bash
+        run: |
+          mkdir out
+          for p in plainsight pmon; do cp target/release/$p.exe out/$p-windows-x64.exe; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - run: rustup default stable
+      - run: rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+      - run: pipx install cargo-zigbuild && pipx inject cargo-zigbuild ziglang
+      - run: cargo test --release --locked
+      - run: |
+          mkdir out
+          for a in x86_64:x64 aarch64:arm64; do
+            t=${a%%:*}-unknown-linux-gnu
+            # glibc 2.28: works on Debian 10+, Ubuntu 20.04+, RHEL 8+
+            cargo zigbuild --release --locked --target $t.2.28
+            for p in plainsight pmon; do cp target/$t/release/$p out/$p-linux-${a##*:}; done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Generate checksums and attach licenses
+        run: |
+          cp LICENSE out/LICENSE.txt
+          cp assets/pawnio/COPYING out/PAWNIO-LGPL-2.1-COPYING.txt
+          (cd out && sha256sum plainsight-* pmon-* > SHA256SUMS.txt)
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'out/plainsight-*,out/pmon-*,out/SHA256SUMS.txt'
+      - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

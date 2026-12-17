@@ -1,0 +1,12 @@
+/target
+/.toolchain
+/dist
+/data
+/captures
+*.pdb
+*.vechi*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
