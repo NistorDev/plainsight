@@ -1,4 +1,4 @@
-//! The Optimize page: usage, cleanup, unused files and (on Windows) debloat.
+//! The Optimize page: usage, cleanup, unused files and debloat.
 use super::*;
 use crate::{
     cleanup::{self, Answer, Big, Cleaned, Place, Size},
@@ -137,12 +137,9 @@ impl App {
     }
 
     pub(super) fn optimize(&mut self, ui: &mut Ui) {
-        if cfg!(windows) {
-            let t = &mut self.space.tab;
-            tabs(ui, t, &[(Tab::Now, "Usage"), (Tab::Bloat, "Debloat")]);
-        }
+        let t = &mut self.space.tab;
+        tabs(ui, t, &[(Tab::Now, "Usage"), (Tab::Bloat, "Debloat")]);
         match self.space.tab {
-            #[cfg(windows)]
             Tab::Bloat => self.bloat(ui),
             _ => self.usage_now(ui),
         }

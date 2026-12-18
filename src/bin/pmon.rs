@@ -16,6 +16,7 @@ pmon - process monitor for the terminal (Plainsight CLI)
   pmon hardware                         disks, memory, CMOS battery, recorded errors
   pmon space                            how much can be cleaned (deletes nothing)
   pmon unused <folder> [-d days]        files over 10 MB, untouched for that many days
+  pmon packages [text] [-d days]        repo packages & orphans, sorted by least used (read-only)
   pmon bin                              what is in the recycle bin and where it came from
   pmon services [text]
   pmon startup                          startup programs
@@ -209,6 +210,67 @@ fn run(args: &[String]) -> Result<(), String> {
                 vec![bytes(f.size as f64), day, f.path.display().to_string()]
             }));
             print(rows, &[0]);
+        }
+        "packages" | "bloat" | "pachete" => {
+            #[cfg(target_os = "linux")]
+            {
+                let days: i64 = opt(args, "-d").and_then(|n| n.parse().ok()).unwrap_or(0);
+                let all_libs = args.iter().any(|a| a == "--all");
+                let now = chrono::Utc::now().timestamp();
+                let limit = if days > 0 { days_cutoff(now, days) } else { i64::MAX };
+                let r = sys::packages(&history::data_dir());
+                let mut rows = vec![row(["SOURCE", "PACKAGE", "SIZE", "LAST USED", "SUMMARY"])];
+                for p in r.packages {
+                    if (!all_libs && !p.has_app && !p.orphan)
+                        || !has(&format!("{} {} {} {}", p.source.label(), p.id, p.name, p.summary))
+                    {
+                        continue;
+                    }
+                    if days > 0
+                        && !p.orphan
+                        && (matches!(p.use_kind, sys::UseKind::RunningNow | sys::UseKind::Unknown)
+                            || (p.last_used > 0 && p.last_used >= limit)
+                            || (p.last_used == 0 && p.use_kind != sys::UseKind::Never))
+                    {
+                        continue;
+                    }
+                    let used = match p.use_kind {
+                        sys::UseKind::RunningNow => "running now".into(),
+                        sys::UseKind::Never => "no sign of use".into(),
+                        sys::UseKind::Unknown => "unknown".into(),
+                        _ => chrono::DateTime::from_timestamp(p.last_used, 0)
+                            .map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string())
+                            .unwrap_or_else(|| "unknown".into()),
+                    };
+                    let pkg = if p.orphan { format!("{} (orphan)", p.name) } else { p.name };
+                    let sz = if p.size > 0 { bytes(p.size as f64) } else { "-".into() };
+                    rows.push(vec![p.source.label().into(), pkg, sz, used, p.summary]);
+                }
+                print(rows, &[2]);
+                if r.orphans > 0 {
+                    println!("\n{} auto-removable orphan package(s) found.", r.orphans);
+                }
+                for n in r.notes {
+                    println!("\nNote: {n}");
+                }
+            }
+            #[cfg(windows)]
+            {
+                let apps = sys::store_apps()?;
+                let mut rows = vec![row(["ADVICE", "NAME", "PACKAGE", "ABOUT"])];
+                for a in apps {
+                    if !has(&format!("{} {} {}", a.name, a.full, a.about)) {
+                        continue;
+                    }
+                    let adv = match a.advice {
+                        sys::Advice::Useless => "unneeded",
+                        sys::Advice::Depends => "depends",
+                        sys::Advice::Keep => "keep",
+                    };
+                    rows.push(vec![adv.into(), a.name, a.full, a.about.into()]);
+                }
+                print(rows, &[]);
+            }
         }
         "bin" | "cos" => {
             let mut all = sys::trash_items();

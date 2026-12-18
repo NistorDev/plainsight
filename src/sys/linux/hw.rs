@@ -232,7 +232,7 @@ pub fn full_memory_test() -> Result<(), String> {
 // --- disk space -------------------------------------------------------------------------
 
 /// Resolves system tools even when `pkexec` strips `/run/current-system/sw/bin` on NixOS.
-fn find_bin(name: &str) -> PathBuf {
+pub(super) fn find_bin(name: &str) -> PathBuf {
     for dir in ["/run/current-system/sw/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"] {
         let p = Path::new(dir).join(name);
         if p.is_file() {

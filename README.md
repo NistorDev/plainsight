@@ -21,7 +21,7 @@ It goes online only to check for new versions on GitHub (can be turned off) and 
 | History | 30 days of per-minute history; click or drag any range on the chart to see who used resources then |
 | Alerts | Baseline anomaly alerts (learns normal habits), timed Close Watch with an end report, configurable thresholds |
 | Cleanup | Bin/trash, temp, system updates; read-only folder disk map; large unused files; non-overwriting recovery from the bin |
-| Optimize | Top resource users now and over the last 24 hours; startup programs; reversible per-user debloat (Windows) |
+| Optimize | Top resource users now and over the last 24 hours; startup programs; reversible per-user debloat (Windows) and unused repo package & orphan cleanup (Linux) |
 | Security | Digital signatures / package ownership and heuristic flags; on-demand scan with your installed antivirus |
 | Locked files | Find who holds a file or folder open, or list everything a program currently holds open |
 | Ports | Open ports, which app and folder own them, and who can reach them |
@@ -56,7 +56,7 @@ Grab the latest prebuilt single binaries from [GitHub Releases](https://github.c
 
 ### Terminal CLI (`pmon`)
 
-`pmon` is the lightweight headless terminal companion (~1.5–2.5 MB), built for SSH and servers too: `pmon help` lists all commands (`cpu`, `mem`, `io`, `ports`, `who`, `open`, `gpu`, `security`, `scan`, `windows`, `hardware`, `space`, `unused`, `bin`, `services`, `startup`, `kill`, `history`, `record`). Started on Windows with a double click, it stays open in interactive mode (`pmon> `). The pre-0.6 Romanian command aliases still work.
+`pmon` is the lightweight headless terminal companion (~1.5–2.5 MB), built for SSH and servers too: `pmon help` lists all commands (`cpu`, `mem`, `io`, `ports`, `who`, `open`, `gpu`, `security`, `scan`, `windows`, `hardware`, `space`, `unused`, `packages`, `bin`, `services`, `startup`, `kill`, `history`, `record`). Started on Windows with a double click, it stays open in interactive mode (`pmon> `). The pre-0.6 Romanian command aliases still work.
 
 ## Notification Area
 
@@ -70,7 +70,7 @@ Nothing is ever deleted without a click and an explicit confirmation.
 
 - **Cleanup:** From temporary folders, only items untouched for at least 24 hours and not open in any program are eligible. Symlinks and junctions are never followed. On Linux, `/tmp` and `/var/tmp` strictly filter by your user UID even if run as `root`. System areas elevate a single-purpose `--admin` helper that validates its output path and exits immediately.
 - **Unused files:** Sent to the Recycle Bin / Trash. Antivirus or backup sweeps (dozens of large files read across unrelated folders in the same hour) are flagged and discounted as human use.
-- **Debloat (Windows):** Per-user only; removed Store apps can be reinstalled directly from Microsoft Store.
+- **Debloat:** On Windows, per-user only; removed Store apps can be reinstalled directly from Microsoft Store. On Linux, scans user-installed packages and orphans (`apt`, `dnf`, `pacman`, `flatpak`, `snap`, `nix`), excludes essential/core system packages, previews extra dependent removals via dry-run (`apt-get --simulate`, `pacman -Rsp`), and never removes anything without confirmation.
 - **"Go through the bin, so I can recover"** (ticked by default): User items move to the bin rather than being permanently deleted. System areas and emptying the bin are permanent.
 - **Recovery:** Shows what is in the bin and where it came from. **Restore** never overwrites a file that appeared meanwhile — it saves `name (recovered)` next to it.
 - **Disk map:** Strictly read-only. Folders without read permission appear as `"unseen"`.

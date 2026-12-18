@@ -1,9 +1,11 @@
 //! Linux: everything from /proc; services through systemctl.
 use crate::model::*;
+mod bloat;
 mod desktop;
 mod hw;
 mod probe;
 mod traffic;
+pub use bloat::*;
 pub use desktop::*;
 pub use hw::*;
 pub use probe::*;

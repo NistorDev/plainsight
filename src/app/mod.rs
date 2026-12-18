@@ -18,6 +18,9 @@ use std::{
 
 #[cfg(windows)]
 mod bloat;
+#[cfg(target_os = "linux")]
+#[path = "linux_bloat.rs"]
+mod bloat;
 mod care;
 mod charts;
 mod disk;
@@ -296,7 +299,6 @@ pub struct App {
     traffic: Job<Result<cleanup::Answer, String>>,
     hw: hw::Hw,
     version: version::Version,
-    #[cfg(windows)]
     bloat: bloat::Bloat,
     services: Job<Result<Vec<Service>, String>>,
     services_grid: Grid,
@@ -393,7 +395,6 @@ impl App {
             traffic: Job::default(),
             hw: hw::Hw::default(),
             version: version::Version::default(),
-            #[cfg(windows)]
             bloat: bloat::Bloat::default(),
             services: Job::default(),
             services_grid: Grid::new(0, false),
@@ -912,7 +913,6 @@ impl eframe::App for App {
         self.poll_disk(&ctx);
         self.poll_recover(&ctx);
         self.poll_traffic(&ctx);
-        #[cfg(windows)]
         self.poll_bloat(&ctx);
         self.services.poll();
         self.icons.poll(&ctx);

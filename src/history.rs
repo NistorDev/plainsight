@@ -315,6 +315,21 @@ pub fn typical(dir: &Path, from: i64, to: i64) -> HashMap<String, Typical> {
         .collect()
 }
 
+/// Latest timestamp each process name (lowercased) appeared in the history range.
+pub fn last_seen(dir: &Path, from: i64, to: i64) -> HashMap<String, i64> {
+    let mut out: HashMap<String, i64> = HashMap::new();
+    scan(dir, from, to, |m: Minute| {
+        if !(from..=to).contains(&m.t) {
+            return;
+        }
+        for (name, _, _, _) in m.p {
+            let key = name.to_lowercase();
+            out.entry(key).and_modify(|t| *t = (*t).max(m.t)).or_insert(m.t);
+        }
+    });
+    out
+}
+
 /// Who used resources between two moments; the average is over the whole recorded range.
 pub fn usage(dir: &Path, from: i64, to: i64) -> Vec<Usage> {
     let mut map: HashMap<String, (f64, f32, u64, f64, u32)> = HashMap::new();
@@ -397,6 +412,8 @@ mod tests {
         let u = usage(&d, t0, t0 + 60);
         assert_eq!((u[0].name.as_str(), u[0].cpu, u[0].cpu_max), ("b", 25.0, 50.0));
         assert_eq!((u[1].name.as_str(), u[1].cpu), ("a", 7.5));
+        let seen = last_seen(&d, t0, t0 + 60);
+        assert_eq!((seen.get("a").copied(), seen.get("b").copied()), (Some(t0), Some(t0 + 60)));
         assert!(Recorder::open(&d).is_none(), "the second writer must be refused");
         drop(r);
         fs::remove_dir_all(d).unwrap();
