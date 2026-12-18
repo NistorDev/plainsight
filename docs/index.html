@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Plainsight — Fast Native Rust System Monitor for Windows &amp; Linux (30-Day History)</title>
-  <meta name="description" content="Task Manager shows you right now. Plainsight shows you the last 30 days — a single-binary, native Rust process &amp; system monitor for Windows and Linux with smart alerts, disk treemap, locked-file finder, open ports, SMART health, safe cleanup, debloat, and headless CLI (pmon). No Electron, no telemetry.">
-  <meta name="keywords" content="Plainsight, Task Manager alternative, Process Explorer alternative, System Informer alternative, Rust system monitor, Windows process monitor, Linux process monitor, 30-day CPU history, locked file finder, disk treemap, WinDirStat alternative, open ports monitor, SMART health, Windows debloat, Linux debloat, pmon CLI, NixOS">
+  <title>Plainsight — 100% Pure Rust (egui) System Monitor for Windows &amp; Linux</title>
+  <meta name="description" content="Task Manager shows you right now. Plainsight shows you the last 30 days — a 100% pure Rust (egui/eframe) single-binary process &amp; system monitor for Windows and Linux with smart alerts, disk treemap, locked-file finder, open ports, SMART health, safe cleanup, debloat, and headless CLI (pmon). No Electron, no Tauri, no WebView, no telemetry.">
+  <meta name="keywords" content="Plainsight, pure Rust system monitor, egui, eframe, Task Manager alternative, Process Explorer alternative, System Informer alternative, Windows process monitor, Linux process monitor, 30-day CPU history, locked file finder, disk treemap, WinDirStat alternative, open ports monitor, SMART health, Windows debloat, Linux debloat, pmon CLI, NixOS">
   <link rel="canonical" href="https://nistordev.github.io/plainsight/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Plainsight — Native Rust System Monitor for Windows &amp; Linux">
@@ -27,11 +27,12 @@
         "applicationSubCategory": "System Monitor",
         "operatingSystem": "Windows 10, Windows 11, Linux (x64, ARM64), NixOS",
         "softwareVersion": "0.8.0",
+        "programmingLanguage": "Rust",
         "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
         "url": "https://nistordev.github.io/plainsight/",
         "codeRepository": "https://github.com/NistorDev/plainsight",
         "downloadUrl": "https://github.com/NistorDev/plainsight/releases/latest",
-        "description": "A fast, portable, native Rust process and system monitor for Windows and Linux with 30-day per-minute resource history, baseline anomaly alerts, locked-file finder, open-port and tunnel inspector, read-only disk treemap, disk SMART health, RAM/CPU tests, safe cleanup, reversible debloat, and a headless SSH CLI companion (pmon). Zero Electron, zero ads, zero telemetry.",
+        "description": "A fast, portable, 100% pure Rust (egui/eframe) process and system monitor for Windows and Linux — no Electron, no Tauri, no WebView, no JavaScript/TypeScript. Features 30-day per-minute resource history, baseline anomaly alerts, locked-file finder, open-port and tunnel inspector, read-only disk treemap, disk SMART health, RAM/CPU tests, safe cleanup, reversible debloat, and a headless SSH CLI companion (pmon). Zero ads, zero telemetry.",
         "author": {
           "@type": "Person",
           "name": "NistorDev",
@@ -58,6 +59,14 @@
       {
         "@type": "FAQPage",
         "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What tech stack is Plainsight built with?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Plainsight is 100% pure Rust (Edition 2024) using egui and eframe (glow OpenGL renderer) for the native desktop UI, windows-sys Win32/ETW APIs on Windows, and /proc, /sys, and Netlink SOCK_DIAG on Linux. It does not use Electron, Tauri, WebView, or any JavaScript or TypeScript frontend."
+            }
+          },
           {
             "@type": "Question",
             "name": "How is Plainsight different from Windows Task Manager or Process Explorer?",
@@ -191,13 +200,14 @@
   <div class="wrap">
     <header>
       <div class="badge-row">
-        <span class="badge">Native Rust</span>
+        <span class="badge">100% Pure Rust (egui / eframe)</span>
+        <span class="badge">No Electron / Tauri / WebView</span>
         <span class="badge">Windows &amp; Linux (x64 / ARM64)</span>
         <span class="badge">GPL-3.0 Open Source</span>
         <span class="badge">Zero Telemetry</span>
       </div>
       <h1>Plainsight</h1>
-      <p class="lead"><strong>Task Manager shows you right now. Plainsight shows you the last 30 days — and what actually caused the spike.</strong> A single portable executable with zero Electron, zero ads, and a headless SSH CLI (<code>pmon</code>).</p>
+      <p class="lead"><strong>Task Manager shows you right now. Plainsight shows you the last 30 days — and what actually caused the spike.</strong> Built in <strong>100% pure Rust with <code>egui</code> / <code>eframe</code></strong> (no Electron, no Tauri, no WebView, no JavaScript) as a single portable executable with a headless SSH CLI (<code>pmon</code>).</p>
       <div class="cta">
         <a class="btn primary" href="https://github.com/NistorDev/plainsight/releases/latest">Download Latest Release</a>
         <a class="btn" href="https://github.com/NistorDev/plainsight">GitHub Repository</a>
@@ -259,6 +269,24 @@
             <tr><td>Headless SSH CLI (<code>pmon</code>)</td><td class="yes">Yes</td><td>No</td><td>No</td><td>No</td><td>Yes</td></tr>
           </tbody>
         </table>
+      </section>
+
+      <section>
+        <h2>Tech Stack &amp; Architecture</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>100% Pure Rust + egui / eframe</h3>
+            <p>Written entirely in Rust (Edition 2024) using <code>egui</code> / <code>eframe</code> (<code>glow</code> OpenGL renderer). Zero Electron, zero Tauri, zero WebView, zero JavaScript/TypeScript.</p>
+          </div>
+          <div class="card">
+            <h3>Native OS Backends</h3>
+            <p>Direct Win32 &amp; ETW APIs via <code>windows-sys</code> on Windows; direct <code>/proc</code>, <code>/sys</code>, <code>libc</code>, Netlink <code>SOCK_DIAG</code>, and optional NVML on Linux.</p>
+          </div>
+          <div class="card">
+            <h3>Headless CLI &amp; Nix Flake</h3>
+            <p><code>pmon</code> compiles from the same crate with <code>--no-default-features</code> (~2 MB, zero GUI deps). First-class NixOS flake support and glibc 2.28+ Linux release builds.</p>
+          </div>
+        </div>
       </section>
 
       <section>

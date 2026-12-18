@@ -7,7 +7,7 @@
 
 **Task Manager shows you right now. Plainsight shows you the last 30 days — and what actually caused the spike.**
 
-A fast, portable, native Rust process and system monitor for **Windows and Linux** — a single executable, no installation, no Electron, no telemetry, and no driver or background service unless you opt in for Windows CPU temperatures or per-program network traffic. Companion headless CLI: **`pmon`**.
+A fast, portable, **100% pure Rust** process and system monitor for **Windows and Linux** — built with **`egui` / `eframe`** (native GPU rendering, **no Electron, no Tauri, no WebView, no JavaScript/TypeScript**), a single executable, no installation, no telemetry, and no driver or background service unless you opt in for Windows CPU temperatures or per-program network traffic. Companion headless CLI: **`pmon`**.
 
 It goes online only to check for new versions on GitHub (can be turned off) and to download the signed PawnIO driver if you explicitly enable Windows CPU temperatures.
 
@@ -38,6 +38,20 @@ It goes online only to check for new versions on GitHub (can be turned off) and 
 | Reversible debloat / unused repo packages | **Yes** | No | No | No | No | No |
 | Headless SSH CLI companion (`pmon`) | **Yes** | No | No | No | No | Yes |
 | Single portable binary, no install | **Yes** | Built-in | Yes | Portable option | Installer/portable | Package |
+
+## Tech Stack
+
+Plainsight is **100% pure Rust** (no Electron, no Tauri, no WebView, no JavaScript/TypeScript, no `package.json`):
+
+| Layer | Technology |
+|---|---|
+| Language | Rust (Edition 2024, MSRV 1.89+) |
+| Desktop GUI | [`egui` / `eframe`](https://github.com/emilk/egui) (`glow` OpenGL renderer; native Win32 on Windows, Wayland & X11 on Linux) |
+| Headless CLI | `pmon` binary built from the same crate with `--no-default-features` (zero GUI dependencies) |
+| Windows backend | Native Win32 APIs via `windows-sys`, PDH counters, Restart Manager, WinTrust, optional driverless ETW service, optional signed PawnIO 2.2.0 for CPU temps |
+| Linux backend | Native `/proc`, `/sys`, `libc`, Netlink `SOCK_DIAG`, optional NVML (`dlopen`), `ksni` (StatusNotifierItem tray), `systemd` / `pkexec` / `xdg-open` / `gio` |
+| Data & integrity | Local daily JSONL history (`serde`, `serde_json`), `chrono`, `sha2` (SHA-256 verification) |
+| Packaging & CI | Cargo, Nix flake (`flake.nix`, `package.nix`, `default.nix`), GitHub Actions (`cargo-zigbuild` targeting glibc 2.28 for Linux x64/ARM64) |
 
 ## Pages
 
@@ -214,6 +228,9 @@ src/bin/         plainsight (GUI) and pmon (terminal CLI)
 ```
 
 ## FAQ
+
+**What tech stack is Plainsight built with?**
+Plainsight is 100% pure Rust (Edition 2024) using `egui` / `eframe` (`glow` OpenGL) for the native desktop UI and native OS APIs (`windows-sys` on Windows; `/proc`, `/sys`, and Netlink on Linux). It does **not** use Electron, Tauri, WebView, or any JavaScript/TypeScript frontend.
 
 **Does Plainsight require administrator / root privileges?**
 No. It runs as an ordinary user by default. Privileges are requested only on explicit actions like system-folder cleanup, SATA SMART reads, Linux package removal (`pkexec`), or optional Windows CPU temperature / ETW traffic helpers.
