@@ -38,6 +38,7 @@
               pkgs.rustfmt
               pkgs.rust-analyzer
               pkgs.curl
+              pkgs.gh
               pkgs.libnotify
               pkgs.xdg-utils
               pkgs.glib

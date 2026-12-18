@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a bug or unexpected behavior in Plainsight or pmon
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a bug! Please fill in the details below.
+  - type: input
+    id: version
+    attributes:
+      label: Plainsight version
+      description: Output of `plainsight --versiune` or `pmon --versiune`
+      placeholder: e.g. 0.7.0
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating System
+      options:
+        - Windows (x64)
+        - Linux (Ubuntu / Debian)
+        - Linux (Fedora / RHEL)
+        - Linux (Arch)
+        - NixOS
+        - Linux (Other)
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Architecture & Desktop Environment
+      placeholder: e.g. x86_64, KDE Plasma (Wayland) / Windows 11 24H2
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce the issue?
+      value: |
+        1. Open Plainsight (or run `pmon ...`)
+        2. Go to '...'
+        3. Click / observe '...'
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output or screenshots
+      description: Paste terminal output, error messages, or attach screenshots if helpful.

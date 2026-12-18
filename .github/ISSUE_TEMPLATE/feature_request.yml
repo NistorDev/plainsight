@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest a new feature or improvement for Plainsight or pmon
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the use case or pain point.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: How should it work in the GUI or `pmon` CLI?
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Target platform
+      options:
+        - Both Windows and Linux
+        - Linux only
+        - Windows only
+        - pmon CLI only
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Mockups, examples from other tools, or edge cases to keep in mind.
