@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plainsight — Fast Native Rust System Monitor for Windows &amp; Linux (30-Day History)</title>
+  <meta name="description" content="Task Manager shows you right now. Plainsight shows you the last 30 days — a single-binary, native Rust process &amp; system monitor for Windows and Linux with smart alerts, disk treemap, locked-file finder, open ports, SMART health, safe cleanup, debloat, and headless CLI (pmon). No Electron, no telemetry.">
+  <meta name="keywords" content="Plainsight, Task Manager alternative, Process Explorer alternative, System Informer alternative, Rust system monitor, Windows process monitor, Linux process monitor, 30-day CPU history, locked file finder, disk treemap, WinDirStat alternative, open ports monitor, SMART health, Windows debloat, Linux debloat, pmon CLI, NixOS">
+  <link rel="canonical" href="https://nistordev.github.io/plainsight/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Plainsight — Native Rust System Monitor for Windows &amp; Linux">
+  <meta property="og:description" content="Task Manager shows you right now. Plainsight shows you the last 30 days — single binary, no Electron, no telemetry, with headless CLI (pmon).">
+  <meta property="og:url" content="https://nistordev.github.io/plainsight/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Plainsight — Native Rust System Monitor for Windows &amp; Linux">
+  <meta name="twitter:description" content="30-day per-minute resource history, locked-file finder, open ports, read-only disk treemap, hardware SMART/RAM tests, and reversible debloat. GPL-3.0.">
+  <link rel="alternate" type="text/plain" title="LLMs Summary" href="https://nistordev.github.io/plainsight/llms.txt">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Plainsight",
+        "alternateName": ["Plainsight System Monitor", "pmon"],
+        "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "System Monitor",
+        "operatingSystem": "Windows 10, Windows 11, Linux (x64, ARM64), NixOS",
+        "softwareVersion": "0.7.3",
+        "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
+        "url": "https://nistordev.github.io/plainsight/",
+        "codeRepository": "https://github.com/NistorDev/plainsight",
+        "downloadUrl": "https://github.com/NistorDev/plainsight/releases/latest",
+        "description": "A fast, portable, native Rust process and system monitor for Windows and Linux with 30-day per-minute resource history, baseline anomaly alerts, locked-file finder, open-port and tunnel inspector, read-only disk treemap, disk SMART health, RAM/CPU tests, safe cleanup, reversible debloat, and a headless SSH CLI companion (pmon). Zero Electron, zero ads, zero telemetry.",
+        "author": {
+          "@type": "Person",
+          "name": "NistorDev",
+          "url": "https://github.com/NistorDev"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "30-day local per-minute CPU, RAM, disk, GPU, temperature, and network history",
+          "Baseline anomaly alerts and timed Close Watch reports",
+          "VS Code, Cursor, and VSCodium per-window subprocess grouping",
+          "Locked file and open handle finder (Windows and Linux)",
+          "Open TCP/UDP ports and reverse tunnel detection (SSH, cloudflared, ngrok)",
+          "Read-only folder disk treemap and unused large file finder",
+          "Safe temporary-file cleanup and non-overwriting Recycle Bin / Trash recovery",
+          "NVMe and SATA SMART health, RAM tests, CPU stress test, and hardware error logs",
+          "Reversible Windows per-user debloat and Linux repo package/orphan cleanup (APT, DNF, Pacman, Flatpak, Snap, Nix)",
+          "Standalone headless CLI companion (pmon) for SSH and servers"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How is Plainsight different from Windows Task Manager or Process Explorer?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Windows Task Manager only shows live resource usage. Plainsight records 30 days of local per-minute history so you can drag any time range to see which program caused a past CPU, RAM, disk, or network spike, while also combining a locked-file finder, open-port and tunnel inspector, read-only disk treemap, SMART hardware diagnostics, and safe cleanup in one portable Rust binary for both Windows and Linux."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Plainsight collect telemetry or require installation?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Plainsight is a single portable executable with zero telemetry, zero ads, and no installer required. All history and settings stay strictly local. Outbound HTTPS connections happen only for optional daily GitHub Release checks (toggleable in About) and opt-in PawnIO download on Windows."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Plainsight run on headless Linux servers or NixOS?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Its companion CLI pmon compiles without any GUI dependencies (~2 MB) and works over SSH for processes, ports, locked files, unused repo packages, and history recording. On NixOS, both Plainsight and pmon run directly via nix run github:NistorDev/plainsight."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How can I verify downloaded Plainsight binaries?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Every official GitHub Release is built exclusively on GitHub-hosted runners and includes SHA256SUMS.txt as well as cryptographic GitHub Build Provenance Attestations verifiable via gh attestation verify."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f5f7fa;
+      --border: #e1e6ee;
+      --text: #18202c;
+      --muted: #526075;
+      --accent: #1f63bf;
+      --green: #177956;
+      --code-bg: #eef2f7;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #11161f;
+        --surface: #19212e;
+        --border: #2a3547;
+        --text: #e6ecf5;
+        --muted: #98a6bd;
+        --accent: #5b9cf0;
+        --green: #2ba67a;
+        --code-bg: #1f2938;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    header { padding: 2rem 0 2.5rem; border-bottom: 1px solid var(--border); }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; font-size: 0.85rem; }
+    .badge {
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    h1 { font-size: clamp(2rem, 4vw, 2.75rem); margin: 0 0 0.5rem; letter-spacing: -0.02em; }
+    .lead { font-size: 1.2rem; color: var(--muted); margin: 0 0 1.5rem; max-width: 720px; }
+    .cta { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .btn {
+      display: inline-block;
+      padding: 0.65rem 1.2rem;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: var(--surface);
+    }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    section { margin-top: 2.75rem; }
+    h2 { font-size: 1.45rem; margin: 0 0 1rem; letter-spacing: -0.01em; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.15rem;
+    }
+    .card h3 { margin: 0 0 0.35rem; font-size: 1.02rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.94rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; overflow-x: auto; display: block; }
+    th, td { text-align: left; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .yes { color: var(--green); font-weight: 600; }
+    pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88rem; }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+      overflow-x: auto;
+    }
+    a { color: var(--accent); }
+    footer {
+      margin-top: 3.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="badge-row">
+        <span class="badge">Native Rust</span>
+        <span class="badge">Windows &amp; Linux (x64 / ARM64)</span>
+        <span class="badge">GPL-3.0 Open Source</span>
+        <span class="badge">Zero Telemetry</span>
+      </div>
+      <h1>Plainsight</h1>
+      <p class="lead"><strong>Task Manager shows you right now. Plainsight shows you the last 30 days — and what actually caused the spike.</strong> A single portable executable with zero Electron, zero ads, and a headless SSH CLI (<code>pmon</code>).</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/NistorDev/plainsight/releases/latest">Download Latest Release</a>
+        <a class="btn" href="https://github.com/NistorDev/plainsight">GitHub Repository</a>
+        <a class="btn" href="https://nistordev.github.io/plainsight/llms.txt">llms.txt (AI Summary)</a>
+      </div>
+    </header>
+
+    <main>
+      <section>
+        <h2>Problems Plainsight Solves</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>Diagnose Past Spikes (30-Day History)</h3>
+            <p>Records per-minute CPU, memory, disk, GPU, temperature, and network usage locally. Click or drag any range to see which program caused the spike.</p>
+          </div>
+          <div class="card">
+            <h3>Find Locked Files &amp; Open Handles</h3>
+            <p>See which process holds a file or folder open so you can safely close it — or list every file and library a program holds open (<code>pmon who</code> / <code>pmon open</code>).</p>
+          </div>
+          <div class="card">
+            <h3>Read-Only Disk Treemap &amp; Safe Cleanup</h3>
+            <p>Inspect what fills your drive without touching files, find large unused files, clean 24h+ old temp files safely, and recover items from the Recycle Bin / Trash without overwriting.</p>
+          </div>
+          <div class="card">
+            <h3>Open Ports &amp; Reverse Tunnel Detection</h3>
+            <p>Map every listening TCP/UDP port to its owning app and folder, including active SSH, cloudflared, ngrok, and devtunnel forwards.</p>
+          </div>
+          <div class="card">
+            <h3>Hardware Diagnostics in One Place</h3>
+            <p>Check NVMe/SATA SMART wear and health, run free-RAM and CPU stress tests, view CMOS battery state, and inspect OS-recorded hardware errors.</p>
+          </div>
+          <div class="card">
+            <h3>Reversible Debloat (Windows &amp; Linux)</h3>
+            <p>Clean per-user Windows Store bloatware and ad toggles, or inspect unused repo packages &amp; orphans on Linux (APT, DNF, Pacman, Flatpak, Snap, Nix) with dry-run previews.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>How Plainsight Compares</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>Plainsight</th>
+              <th>Task Manager</th>
+              <th>Process Explorer / System Informer</th>
+              <th>WinDirStat / WizTree</th>
+              <th>htop / btop</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Windows &amp; Linux native</td><td class="yes">Yes</td><td>Windows</td><td>Windows</td><td>Windows</td><td>Linux / macOS</td></tr>
+            <tr><td>30-day per-minute history</td><td class="yes">Yes</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+            <tr><td>Locked files &amp; open ports</td><td class="yes">Yes</td><td>No</td><td>Partial</td><td>No</td><td>No</td></tr>
+            <tr><td>Read-only disk treemap + cleanup</td><td class="yes">Yes</td><td>No</td><td>No</td><td>Treemap only</td><td>No</td></tr>
+            <tr><td>SMART health + RAM/CPU tests</td><td class="yes">Yes</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+            <tr><td>Windows &amp; Linux debloat</td><td class="yes">Yes</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+            <tr><td>Headless SSH CLI (<code>pmon</code>)</td><td class="yes">Yes</td><td>No</td><td>No</td><td>No</td><td>Yes</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Quick Start &amp; Verification</h2>
+        <pre><code># Nix / NixOS
+nix run github:NistorDev/plainsight        # GUI window
+nix run github:NistorDev/plainsight#pmon   # terminal CLI
+
+# Verify any GitHub Release binary with cryptographic build provenance
+gh attestation verify plainsight-windows-x64.exe --repo NistorDev/plainsight</code></pre>
+        <p>Every release is compiled exclusively on GitHub-hosted runners and includes <code>SHA256SUMS.txt</code> and GitHub Build Provenance Attestations. See <a href="https://github.com/NistorDev/plainsight/blob/main/SECURITY.md">Security Policy</a> and <a href="https://github.com/NistorDev/plainsight/blob/main/PRIVACY.md">Privacy Policy</a>.</p>
+      </section>
+    </main>
+
+    <footer>
+      <span>Made by <a href="https://github.com/NistorDev">NistorDev</a> · Licensed under GPL-3.0-or-later</span>
+      <span>
+        <a href="https://github.com/NistorDev/plainsight/issues">Report an issue</a> ·
+        <a href="https://github.com/NistorDev/plainsight/blob/main/PRIVACY.md">Privacy</a> ·
+        <a href="https://ko-fi.com/nistordev">Ko-fi</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>

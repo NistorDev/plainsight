@@ -11,6 +11,34 @@ A fast, portable, native Rust process and system monitor for **Windows and Linux
 
 It goes online only to check for new versions on GitHub (can be turned off) and to download the signed PawnIO driver if you explicitly enable Windows CPU temperatures.
 
+**Website:** [nistordev.github.io/plainsight](https://nistordev.github.io/plainsight/) · **AI / Agent Summary:** [llms.txt](llms.txt)
+
+## Problems Plainsight Solves
+
+- **"Why did my CPU, RAM, disk, or fan spike 2 hours ago?"** → **History** records per-minute resource usage for 30 days locally and lets you drag any time window to see which programs caused the spike.
+- **"Which program is locking this file or folder so I can't delete it?"** → **Locked files** (`pmon who <path>`) finds every process holding a handle, mapping, or working directory on that path.
+- **"What is filling up my C: drive or home partition?"** → **Cleanup → What fills the disk** gives you a fast, strictly read-only treemap + file list, plus **Unused files** and safe temporary-file cleanup.
+- **"Which app opened this port or tunnel (ngrok, cloudflared, SSH)?"** → **Ports** (`pmon ports`) maps every listening/active TCP & UDP socket to its owning process, folder, and reachability.
+- **"Which VS Code / Cursor window is eating all my RAM?"** → **Processes** groups subprocesses under individual VS Code / Cursor / VSCodium windows.
+- **"How do I clean bloatware or unused packages safely?"** → **Optimize → Debloat** provides reversible per-user Store app & ad cleanup on Windows, and repo package / orphan cleanup (`apt`, `dnf`, `pacman`, `flatpak`, `snap`, `nix`) with dry-run previews on Linux.
+- **"How do I check disk SMART health, RAM errors, or CPU stability without installing 4 tools?"** → **Hardware** combines NVMe/SATA SMART health, free-RAM & CPU stress tests, temperatures, and OS hardware error logs.
+- **"How do I inspect a headless Linux server over SSH?"** → **`pmon`** is a ~2 MB standalone CLI with zero GUI dependencies (`cpu`, `mem`, `io`, `ports`, `who`, `open`, `packages`, `history`, `record`).
+
+## How It Compares
+
+| Capability | Plainsight | Windows Task Manager | Process Explorer / System Informer | WinDirStat / WizTree | LockHunter / TCPView | htop / btop |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Native cross-platform (Windows + Linux) | **Yes** | Windows only | Windows only | Windows only | Windows only | Linux / macOS |
+| 30-day per-minute resource history | **Yes** | No | No | No | No | No |
+| Baseline anomaly alerts | **Yes** | No | No | No | No | No |
+| Locked file finder + open handles | **Yes** | Partial | Yes | No | Yes | No |
+| Open ports & tunnel detection | **Yes** | No | Partial | No | Yes | No |
+| Read-only disk treemap + safe cleanup | **Yes** | No | No | Treemap only | No | No |
+| Disk SMART health + RAM/CPU tests | **Yes** | No | No | No | No | No |
+| Reversible debloat / unused repo packages | **Yes** | No | No | No | No | No |
+| Headless SSH CLI companion (`pmon`) | **Yes** | No | No | No | No | Yes |
+| Single portable binary, no install | **Yes** | Built-in | Yes | Portable option | Installer/portable | Package |
+
 ## Pages
 
 | Page | What it does |
@@ -54,9 +82,16 @@ Grab the latest prebuilt single binaries from [GitHub Releases](https://github.c
   ];
   ```
 
-### Code Signing & Privacy
+### Verification & Privacy
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) and [PRIVACY.md](PRIVACY.md) for full details.
+Every GitHub Release is built exclusively on GitHub-hosted runners and ships with `SHA256SUMS.txt` and cryptographic [GitHub Build Provenance Attestations](https://github.com/NistorDev/plainsight/attestations):
+
+```bash
+# Verify a downloaded release binary with GitHub CLI
+gh attestation verify plainsight-windows-x64.exe --repo NistorDev/plainsight
+```
+
+Because official Windows binaries are currently unsigned (free Authenticode signing is planned once eligible), Windows SmartScreen may show an "Unknown publisher" prompt on first run — click **More info → Run anyway** after verifying the SHA-256 checksum or attestation. See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) and [PRIVACY.md](PRIVACY.md) for full details.
 
 ### Terminal CLI (`pmon`)
 
@@ -177,6 +212,20 @@ src/recycle.rs   Recycle Bin / Trash inspection & safe restore
 src/app/         egui desktop UI (one module per page group)
 src/bin/         plainsight (GUI) and pmon (terminal CLI)
 ```
+
+## FAQ
+
+**Does Plainsight require administrator / root privileges?**
+No. It runs as an ordinary user by default. Privileges are requested only on explicit actions like system-folder cleanup, SATA SMART reads, Linux package removal (`pkexec`), or optional Windows CPU temperature / ETW traffic helpers.
+
+**Does Plainsight collect telemetry or send data over the internet?**
+No. Everything (settings, alerts, 30-day history) stays strictly local. Outbound HTTPS calls occur only for optional daily GitHub Release checks (can be turned off in **About**) and opt-in PawnIO download on Windows. See [PRIVACY.md](PRIVACY.md).
+
+**Can I use Plainsight on headless Linux servers or NixOS?**
+Yes. `pmon` compiles with `--no-default-features` (zero GUI libraries) and works over SSH. On NixOS, run directly via `nix run github:NistorDev/plainsight` or install declaratively via `default.nix` / `flake.nix`.
+
+**Is Cleanup / Debloat safe?**
+Nothing is deleted or uninstalled without an explicit click and confirmation. Temp cleanup skips open files and anything touched in the last 24 hours, never follows symlinks/junctions, and sends user files to the Recycle Bin / Trash by default. Linux package removal runs a dry-run (`apt-get --simulate remove` / `pacman -Rsp`) to preview dependent removals before asking for confirmation.
 
 ## License & Third-Party Notices
 
