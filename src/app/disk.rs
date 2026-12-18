@@ -98,6 +98,53 @@ fn many(n: u64) -> String {
     if n == 1 { "one file".into() } else { format!("{n} files") }
 }
 
+/// Renders the Back button and clickable breadcrumb trail; `full` adds totals and "Show in folder".
+fn nav_bar(
+    ui: &mut Ui,
+    id: &str,
+    m: &Map,
+    at: u32,
+    trail: &[u32],
+    full: bool,
+) -> (Option<u32>, Option<PathBuf>) {
+    let mut go = None;
+    let mut show = None;
+    ui.push_id(id, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if let Some(up) = m.parent(at)
+                && ui
+                    .button("Back")
+                    .on_hover_text("Go up one folder (Alt+Left or Backspace)")
+                    .clicked()
+            {
+                go = Some(up);
+            }
+            for (n, &i) in trail.iter().enumerate() {
+                if n > 0 {
+                    ui.label(RichText::new("/").weak());
+                }
+                if ui.selectable_label(i == at, &*m.get(i).name).clicked() {
+                    go = Some(i);
+                }
+            }
+            if full {
+                let it = m.get(at);
+                ui.strong(bytes(it.size as f64));
+                ui.label(RichText::new(many(it.files)).weak());
+                if ui.button("Show in folder").clicked() {
+                    show = Some(m.path(at));
+                }
+            }
+        });
+    });
+    (go, show)
+}
+
+/// Maps a table row index to either the parent (`None`) or a child entry (`Some(list_index)`).
+fn table_row_target(row: usize, has_parent: bool) -> Option<usize> {
+    if has_parent { row.checked_sub(1) } else { Some(row) }
+}
+
 impl App {
     pub(super) fn poll_disk(&mut self, ctx: &egui::Context) {
         let d = &mut self.disk;
@@ -195,35 +242,30 @@ impl App {
 
         let mut go: Option<u32> = None;
         let mut show: Option<PathBuf> = None;
-        ui.horizontal_wrapped(|ui| {
-            let trail = m.trail(d.at);
-            if let Some(up) = m.parent(d.at)
-                && ui.button("Back").clicked()
-            {
+        let trail = m.trail(d.at);
+        let parent = m.parent(d.at);
+        if let Some(up) = parent
+            && !ctx.egui_wants_keyboard_input()
+        {
+            let back_key = ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::ALT, K::ArrowLeft)
+                    || i.consume_key(egui::Modifiers::NONE, K::Backspace)
+            });
+            let mouse_back = ctx.input(|i| i.pointer.button_clicked(egui::PointerButton::Extra1));
+            if back_key || mouse_back {
                 go = Some(up);
             }
-            for (n, &i) in trail.iter().enumerate() {
-                if n > 0 {
-                    ui.label(RichText::new("/").weak());
-                }
-                if ui.selectable_label(i == d.at, &*m.get(i).name).clicked() {
-                    go = Some(i);
-                }
-            }
-            let it = m.get(d.at);
-            ui.strong(bytes(it.size as f64));
-            ui.label(RichText::new(many(it.files)).weak());
-            if ui.button("Show in folder").clicked() {
-                show = Some(m.path(d.at));
-            }
-        });
+        }
+        let (top_go, top_show) = nav_bar(ui, "top-nav", m, d.at, &trail, true);
+        go = go.or(top_go);
+        show = show.or(top_show);
         if m.stopped {
             tint(ui, ORANGE, "Stopped before the end: the figures are partial.");
         }
         let names = [("folders", FOLDER), ("files", FILE), ("small or unseen", OTHER)];
         charts::legend(ui, &names);
 
-        let h = (ui.available_height() * 0.56).max(180.0);
+        let h = (ui.available_height() * 0.52).max(180.0);
         let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         if d.laid != Some((d.at, area)) {
             d.laid = Some((d.at, area));
@@ -303,8 +345,12 @@ impl App {
             ui.label(RichText::new(unseen_text(m.unseen())).weak());
         }
         ui.add_space(4.0);
+        let (list_go, _) = nav_bar(ui, "list-nav", m, d.at, &trail, false);
+        go = go.or(list_go);
+        ui.add_space(2.0);
 
         let all = m.get(d.at).size.max(1) as f32;
+        let has_parent = parent.is_some();
         TableBuilder::new(ui)
             .id_salt(("contents", d.at))
             .striped(true)
@@ -324,8 +370,29 @@ impl App {
                 }
             })
             .body(|b| {
-                b.rows(24.0, d.list.len(), |mut r| {
-                    let i = d.list[r.index()];
+                b.rows(24.0, d.list.len() + usize::from(has_parent), |mut r| {
+                    let Some(idx) = table_row_target(r.index(), has_parent) else {
+                        let up = parent.unwrap();
+                        r.col(|ui| {
+                            let (dot, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                            ui.painter().rect_filled(dot, 2.0, FOLDER);
+                            ui.strong("..");
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(format!("(up to {})", m.get(up).name)).weak(),
+                                )
+                                .truncate(),
+                            );
+                        });
+                        for _ in 0..4 {
+                            r.col(|_| {});
+                        }
+                        if r.response().clicked() {
+                            go = Some(up);
+                        }
+                        return;
+                    };
+                    let i = d.list[idx];
                     let it = m.get(i);
                     let part = it.size as f32 / all;
                     r.col(|ui| {
@@ -393,4 +460,18 @@ fn unseen_text(n: u64) -> String {
             "the folders you have no access to and the disk's own records"
         }
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parent_row_offsets_table_indices() {
+        assert_eq!(table_row_target(0, false), Some(0));
+        assert_eq!(table_row_target(2, false), Some(2));
+        assert_eq!(table_row_target(0, true), None);
+        assert_eq!(table_row_target(1, true), Some(0));
+        assert_eq!(table_row_target(3, true), Some(2));
+    }
 }
