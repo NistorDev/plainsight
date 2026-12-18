@@ -54,6 +54,10 @@ Grab the latest prebuilt single binaries from [GitHub Releases](https://github.c
   ];
   ```
 
+### Code Signing & Privacy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) and [PRIVACY.md](PRIVACY.md) for full details.
+
 ### Terminal CLI (`pmon`)
 
 `pmon` is the lightweight headless terminal companion (~1.5–2.5 MB), built for SSH and servers too: `pmon help` lists all commands (`cpu`, `mem`, `io`, `ports`, `who`, `open`, `gpu`, `security`, `scan`, `windows`, `hardware`, `space`, `unused`, `packages`, `bin`, `services`, `startup`, `kill`, `history`, `record`). Started on Windows with a double click, it stays open in interactive mode (`pmon> `). The pre-0.6 Romanian command aliases still work.
