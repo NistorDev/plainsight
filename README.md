@@ -47,6 +47,12 @@ Grab the latest prebuilt single binaries from [GitHub Releases](https://github.c
   nix run github:NistorDev/plainsight        # GUI window
   nix run github:NistorDev/plainsight#pmon   # terminal CLI
   ```
+  Or install system-wide (with application menu entry & icon) in `/etc/nixos/configuration.nix`:
+  ```nix
+  environment.systemPackages = with pkgs; [
+    (callPackage (builtins.fetchTarball "https://github.com/NistorDev/plainsight/archive/refs/heads/main.tar.gz") {})
+  ];
+  ```
 
 ### Terminal CLI (`pmon`)
 

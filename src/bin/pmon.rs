@@ -361,6 +361,11 @@ fn talk() {
 }
 
 fn main() {
+    #[cfg(unix)]
+    unsafe {
+        // Exit quietly when output is piped to tools like `head`.
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
     let args: Vec<String> =
         std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     if args.first().map(String::as_str) == Some(monitor::update::PROBE) {

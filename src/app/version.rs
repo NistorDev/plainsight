@@ -7,6 +7,41 @@ fn coffee() -> &'static str {
     "https://ko-fi.com/nistordev"
 }
 
+fn repo_url() -> String {
+    let repo = update::repo();
+    if !repo.is_empty() {
+        return format!("https://github.com/{repo}");
+    }
+    env!("CARGO_PKG_REPOSITORY").trim_end_matches('/').to_owned()
+}
+
+fn encode_query(s: &str) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+    }
+    out
+}
+
+fn issue_url() -> String {
+    let base = repo_url();
+    if base.is_empty() {
+        return String::new();
+    }
+    let body = format!(
+        "**Plainsight:** {}\n**Platform:** {} ({})\n\n**What happened:**\n\n\n**Steps to reproduce:**\n1. \n",
+        update::VERSION,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    );
+    format!("{base}/issues/new?body={}", encode_query(&body))
+}
+
 /// Drawn, because the fonts lack the sign.
 fn cup(ui: &Ui, c: Pos2) {
     let (p, line) = (ui.painter(), Stroke::new(1.5, Color32::BLACK));
@@ -102,6 +137,20 @@ impl App {
         }
     }
 
+    pub(super) fn issue_button(&self, ui: &mut Ui) {
+        let url = issue_url();
+        if url.is_empty() {
+            return;
+        }
+        let size = vec2(ui.available_width(), 26.0);
+        let r = ui
+            .add(egui::Button::new("Report an issue").min_size(size))
+            .on_hover_text("Opens GitHub Issues in your browser with app version and OS.");
+        if r.clicked() {
+            sys::open_url(&url);
+        }
+    }
+
     pub(super) fn about(&mut self, ctx: &egui::Context) {
         if !self.version.show {
             return;
@@ -122,11 +171,26 @@ impl App {
                 .weak()
                 .small(),
             );
-            if !coffee().is_empty()
-                && ui.link("Support it on Ko-fi").on_hover_text(coffee()).clicked()
-            {
-                sys::open_url(coffee());
-            }
+            ui.horizontal(|ui| {
+                if !coffee().is_empty()
+                    && ui.link("Support it on Ko-fi").on_hover_text(coffee()).clicked()
+                {
+                    sys::open_url(coffee());
+                }
+                let issue = issue_url();
+                if !issue.is_empty() {
+                    if !coffee().is_empty() {
+                        ui.label(RichText::new("·").weak());
+                    }
+                    if ui
+                        .link("Report an issue on GitHub")
+                        .on_hover_text("Opens GitHub Issues in your browser.")
+                        .clicked()
+                    {
+                        sys::open_url(&issue);
+                    }
+                }
+            });
             ui.add_space(4.0);
             let busy = v.install.busy();
             if update::repo().is_empty() {
@@ -190,5 +254,20 @@ impl App {
         if self.care.cfg.updates != before {
             self.save_config(ctx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn issue_url_prefills_version_and_platform() {
+        let url = issue_url();
+        assert!(url.starts_with("https://github.com/NistorDev/plainsight/issues/new?body="));
+        assert!(url.contains(update::VERSION));
+        assert!(url.contains(std::env::consts::OS));
+        assert!(url.contains(std::env::consts::ARCH));
+        assert!(!url.contains(' ') && !url.contains('\n'));
     }
 }

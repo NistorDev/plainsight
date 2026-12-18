@@ -90,10 +90,15 @@ fn remove_run(name: &str) -> Result<(), String> {
     }
 }
 
+/// Executable path to re-launch this program (e.g. autostart, tray).
+pub fn launch_exe() -> Result<PathBuf, String> {
+    std::env::current_exe().map_err(|e| e.to_string())
+}
+
 /// Starts the program in the notification area at sign-in.
 pub fn set_autostart(on: bool) -> Result<(), String> {
     if on {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe = launch_exe()?;
         let cmd = wide(format!("\"{}\" --fundal", exe.display()));
         let data: Vec<u8> = cmd.iter().flat_map(|c| c.to_le_bytes()).collect();
         return write(HKEY_CURRENT_USER, RUN, NAME, REG_SZ, &data);

@@ -18,7 +18,7 @@ pub const SHOW: &str = "arata";
 pub const LEAVE: &str = "opreste-fundalul";
 
 fn launch(args: &[&str]) {
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = crate::sys::launch_exe() {
         launch_at(&exe, args);
     }
 }

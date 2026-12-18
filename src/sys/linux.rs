@@ -35,14 +35,35 @@ fn conf(name: i32) -> u64 {
     unsafe { libc::sysconf(name) }.max(1) as u64
 }
 
-/// The name in /proc is cut at 15 characters; we complete it from argv[0].
-/// On NixOS wrapped programs are called `.firefox-wrapped`.
-fn full_name(comm: &str, argv0: Option<&str>) -> String {
-    let long = argv0
-        .and_then(|a| a.rsplit('/').next())
-        .filter(|b| comm.len() >= 15 && b.starts_with(comm))
+/// Strips NixOS `wrapProgram` layers: `.NAME-wrapped`, `..NAME-wrapped-wrapped`, etc.
+pub(super) fn unwrap_nix_name(mut s: &str) -> &str {
+    while let Some(inner) = s.strip_prefix('.').and_then(|r| r.strip_suffix("-wrapped")) {
+        s = inner;
+    }
+    s
+}
+
+/// The name in /proc is cut at 15 characters; we complete it from cmdline.
+/// On NixOS wrapped programs are called `.firefox-wrapped` in comm while cmdline
+/// may have `.firefox-wrapped`, `..NAME-wrapped-wrapped`, unwrapped `firefox`
+/// (via `exec -a`), or an interpreter in argv[0] followed by the wrapped script path.
+fn full_name(comm: &str, cmdline: Option<&str>) -> String {
+    let matches_comm = |b: &str| {
+        let u = unwrap_nix_name(b);
+        !u.is_empty()
+            && (b.starts_with(comm)
+                || (comm.starts_with('.') && {
+                    let c = comm.trim_start_matches('.');
+                    !c.is_empty() && (u.starts_with(c) || format!("{u}-wrapped").starts_with(c))
+                }))
+    };
+    let long = cmdline
+        .filter(|_| comm.len() >= 15)
+        .and_then(|c| {
+            c.split('\0').take(3).filter_map(|a| a.rsplit('/').next()).find(|b| matches_comm(b))
+        })
         .unwrap_or(comm);
-    long.strip_prefix('.').and_then(|s| s.strip_suffix("-wrapped")).unwrap_or(long).to_owned()
+    unwrap_nix_name(long).to_owned()
 }
 
 struct Stat<'a> {
@@ -86,12 +107,11 @@ pub fn processes() -> Vec<RawProc> {
                 |k: &str| t.lines().find_map(|l| l.strip_prefix(k))?.trim().parse::<u64>().ok();
             Some((get("read_bytes:")?, get("write_bytes:")?))
         });
-        let argv = (s.comm.len() >= 15).then(|| read(format!("{dir}/cmdline"))).flatten();
-        let argv0 = argv.as_deref().and_then(|a| a.split('\0').next());
+        let cmdline = (s.comm.len() >= 15).then(|| read(format!("{dir}/cmdline"))).flatten();
         Some(RawProc {
             key: Key { pid, start: s.start },
             ppid: s.ppid,
-            name: full_name(s.comm, argv0).into(),
+            name: full_name(s.comm, cmdline.as_deref()).into(),
             cpu_time: s.cpu * tick,
             mem,
             threads: s.threads,
@@ -519,6 +539,29 @@ mod tests {
         assert_eq!(journald, "systemd-journald");
         let nix = full_name(".firefox-wrappe", Some("/nix/store/x/bin/.firefox-wrapped"));
         assert_eq!(nix, "firefox");
+        let exec_a = full_name(".kwin_wayland-w", Some("/run/current-system/sw/bin/kwin_wayland"));
+        assert_eq!(exec_a, "kwin_wayland");
+        let long_wrap = full_name(".plasma-systemm", Some("/nix/store/x/bin/plasma-systemmonitor"));
+        assert_eq!(long_wrap, "plasma-systemmonitor");
+        let py_wrap = full_name(
+            ".virt-manager-w",
+            Some("/nix/store/p/bin/python3\0/nix/store/v/bin/.virt-manager-wrapped\0"),
+        );
+        assert_eq!(py_wrap, "virt-manager");
+        let py_flag = full_name(
+            ".blueman-applet",
+            Some(
+                "/nix/store/p/bin/python3\0-s\0/nix/store/b/bin/..blueman-applet-wrapped-wrapped\0",
+            ),
+        );
+        assert_eq!(py_flag, "blueman-applet");
+        let double_wrap = full_name(
+            ".blueman-tray-w",
+            Some("/nix/store/p/bin/python\0/nix/store/b/bin/..blueman-tray-wrapped-wrapped\0"),
+        );
+        assert_eq!(double_wrap, "blueman-tray");
+        assert_eq!(full_name(".sh-wrapped", Some("/nix/store/x/bin/sh")), "sh");
+        assert_eq!(full_name(".foo", Some("/usr/bin/foobar")), ".foo");
         assert_eq!(full_name("bash", Some("-bash")), "bash");
     }
 

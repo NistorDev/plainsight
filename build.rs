@@ -8,6 +8,17 @@ include!("src/logo.rs");
 fn main() {
     println!("cargo:rerun-if-changed=src/logo.rs");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=PLAINSIGHT_ICON_DIR");
+    if let Ok(dir) = env::var("PLAINSIGHT_ICON_DIR")
+        && !dir.is_empty()
+    {
+        let root = PathBuf::from(dir);
+        for n in [32, 48, 64, 128, 256] {
+            let sub = root.join(format!("hicolor/{n}x{n}/apps"));
+            fs::create_dir_all(&sub).unwrap();
+            fs::write(sub.join("plainsight.png"), png(n, &logo(n))).unwrap();
+        }
+    }
     let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     if !windows || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
         return;

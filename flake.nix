@@ -5,59 +5,45 @@
 
   outputs = { self, nixpkgs }:
     let
+      version = "0.7.0";
       each = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
-      build = pkgs: gui:
-        let
-          inherit (pkgs) lib;
-          # The libraries the window opens at start, not at compile time.
-          libs = [
-            pkgs.libGL
-            pkgs.libxkbcommon
-            pkgs.wayland
-            (pkgs.libx11 or pkgs.xorg.libX11)
-            (pkgs.libxcursor or pkgs.xorg.libXcursor)
-            (pkgs.libxi or pkgs.xorg.libXi)
-            (pkgs.libxrandr or pkgs.xorg.libXrandr)
-          ];
-        in
-        pkgs.rustPlatform.buildRustPackage {
-          pname = if gui then "plainsight" else "pmon";
-          version = "0.7.0";
-          src = lib.fileset.toSource {
-            root = ./.;
-            fileset = lib.fileset.unions [ ./src ./build.rs ./Cargo.toml ./Cargo.lock ];
-          };
-          cargoLock.lockFile = ./Cargo.lock;
-          buildNoDefaultFeatures = !gui;
-          checkNoDefaultFeatures = !gui;
-          nativeBuildInputs = lib.optionals gui [ pkgs.makeWrapper pkgs.copyDesktopItems ];
-          desktopItems = lib.optionals gui [
-            (pkgs.makeDesktopItem {
-              name = "plainsight";
-              desktopName = "Plainsight";
-              exec = "plainsight";
-              icon = "utilities-system-monitor";
-              categories = [ "System" "Monitor" ];
-            })
-          ];
-          postFixup = lib.optionalString gui ''
-            wrapProgram $out/bin/plainsight \
-              --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath libs} \
-              --prefix PATH : ${lib.makeBinPath [ pkgs.libnotify pkgs.xdg-utils pkgs.glib ]}
-          '';
-          meta = {
-            description = "Process monitor for Windows and Linux, with a 30-day history";
-            homepage = "https://github.com/NistorDev/plainsight";
-            license = lib.licenses.gpl3Plus;
-            mainProgram = if gui then "plainsight" else "pmon";
-          };
-        };
+      build = pkgs: gui: pkgs.callPackage ./package.nix { inherit gui version; };
     in
     {
-      packages = each (system: {
-        default = build nixpkgs.legacyPackages.${system} true;
-        # The terminal version only, for servers: nix run .#pmon
-        pmon = build nixpkgs.legacyPackages.${system} false;
-      });
+      overlays.default = final: _prev: {
+        plainsight = build final true;
+        pmon = build final false;
+      };
+      packages = each (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          default = build pkgs true;
+          plainsight = build pkgs true;
+          # The terminal version only, for servers: nix run .#pmon
+          pmon = build pkgs false;
+        });
+      devShells = each (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          pkg = build pkgs true;
+        in
+        {
+          default = pkgs.mkShell {
+            packages = [
+              pkgs.rustc
+              pkgs.cargo
+              pkgs.clippy
+              pkgs.rustfmt
+              pkgs.rust-analyzer
+              pkgs.curl
+              pkgs.libnotify
+              pkgs.xdg-utils
+              pkgs.glib
+            ];
+            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath pkg.runtimeLibs;
+          };
+        });
     };
 }

@@ -994,6 +994,7 @@ impl eframe::App for App {
                 }
                 ui.add_space(4.0);
                 self.coffee_button(ui);
+                self.issue_button(ui);
                 self.version_button(ui);
                 let mut theme = ui.ctx().options(|o| o.theme_preference);
                 ui.horizontal(|ui| {

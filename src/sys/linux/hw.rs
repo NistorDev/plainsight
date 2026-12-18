@@ -454,7 +454,7 @@ pub fn old_windows() -> Vec<PathBuf> {
 pub fn open_system_cleaner() {}
 
 pub fn run_as_admin(args: &[String]) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = launch_exe()?;
     let s = Command::new("pkexec").arg(exe).args(args).status();
     match s.map_err(|_| "pkexec is missing; start the program with sudo".to_owned())?.code() {
         Some(0) => Ok(()),

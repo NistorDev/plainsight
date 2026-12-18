@@ -64,7 +64,7 @@ fn entries() -> &'static HashMap<String, Entry> {
 
 fn entry(exe: &str) -> Option<&'static Entry> {
     let b = exe.trim_end_matches(" (deleted)").rsplit('/').next()?.to_lowercase();
-    let b = b.strip_prefix('.').and_then(|s| s.strip_suffix("-wrapped")).unwrap_or(&b);
+    let b = unwrap_nix_name(&b);
     // `brave` is started by brave-browser, `chrome` by google-chrome-stable.
     let tries =
         [b.to_owned(), format!("{b}-browser"), format!("google-{b}-stable"), format!("google-{b}")];
@@ -358,6 +358,27 @@ fn own_entry() -> Option<PathBuf> {
     Some(autostart_dir()?.join("plainsight.desktop"))
 }
 
+/// On NixOS `wrapProgram` moves the binary to `.NAME-wrapped`; prefer the sibling
+/// wrapper script so `LD_LIBRARY_PATH` and `PATH` are preserved on login autostart.
+fn unwrap_nix_exe(exe: PathBuf) -> PathBuf {
+    let Some(name) = exe.file_name().and_then(|n| n.to_str()) else { return exe };
+    let base = unwrap_nix_name(name);
+    if base == name {
+        return exe;
+    }
+    if let Some(wrapper) = exe.parent().map(|p| p.join(base))
+        && wrapper.is_file()
+    {
+        return wrapper;
+    }
+    exe
+}
+
+/// Executable path to re-launch this program (e.g. autostart, tray, pkexec).
+pub fn launch_exe() -> Result<PathBuf, String> {
+    std::env::current_exe().map(unwrap_nix_exe).map_err(|e| e.to_string())
+}
+
 pub fn set_autostart(on: bool) -> Result<(), String> {
     let f = own_entry().ok_or("I do not know the configuration folder")?;
     if !on {
@@ -366,7 +387,7 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
             _ => Ok(()),
         };
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = launch_exe()?;
     let text = format!(
         "[Desktop Entry]\nType=Application\nName=Plainsight\nExec=\"{}\" --fundal\n",
         exe.display()
@@ -377,7 +398,7 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
 }
 
 pub fn autostart() -> bool {
-    let Ok(me) = std::env::current_exe() else { return false };
+    let Ok(me) = launch_exe() else { return false };
     let exe = me.display().to_string();
     let quoted = format!("\"{exe}\"");
     own_entry().and_then(read).is_some_and(|t| {
@@ -410,5 +431,19 @@ mod tests {
             exec_name("env A=1 /usr/bin/Brave-Browser %U").as_deref(),
             Some("brave-browser")
         );
+    }
+
+    #[test]
+    fn nix_wrapper_is_preferred_for_autostart() {
+        let dir = std::env::temp_dir().join(format!("plainsight-nix-wrap-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let wrapper = dir.join("plainsight");
+        let wrapped = dir.join(".plainsight-wrapped");
+        fs::write(&wrapper, "#!/bin/sh\n").unwrap();
+        fs::write(&wrapped, "").unwrap();
+        assert_eq!(unwrap_nix_exe(wrapped.clone()), wrapper);
+        fs::remove_file(&wrapper).unwrap();
+        assert_eq!(unwrap_nix_exe(wrapped.clone()), wrapped);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }
