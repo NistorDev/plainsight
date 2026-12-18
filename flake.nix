@@ -5,7 +5,7 @@
 
   outputs = { self, nixpkgs }:
     let
-      version = "0.7.2";
+      version = "0.7.3";
       each = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ];
       build = pkgs: gui: pkgs.callPackage ./package.nix { inherit gui version; };
     in
