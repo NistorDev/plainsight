@@ -989,8 +989,20 @@ impl eframe::App for App {
                     if s.temp > 0.0 {
                         now += &format!(", {:.0}°C", s.temp);
                     }
-                    charts::spark(ui, "Processor", &now, (cpu, GREEN));
-                    charts::spark(ui, "Memory", &format!("{:.0}%", part(&s)), (mem, BLUE));
+                    if charts::spark(ui, "Processor", &now, (cpu, GREEN))
+                        .on_hover_text("Open Processor in Performance")
+                        .clicked()
+                    {
+                        self.page = Page::Perf;
+                        self.part = perf::Part::Cpu;
+                    }
+                    if charts::spark(ui, "Memory", &format!("{:.0}%", part(&s)), (mem, BLUE))
+                        .on_hover_text("Open Memory in Performance")
+                        .clicked()
+                    {
+                        self.page = Page::Perf;
+                        self.part = perf::Part::Mem;
+                    }
                 }
                 ui.add_space(4.0);
                 self.coffee_button(ui);

@@ -59,6 +59,31 @@ fn many(n: u64) -> String {
     out
 }
 
+/// Finds the matching `Detail.disks` entry for a physical `Drive` on Windows and Linux.
+fn match_disk(drive: &Drive, disks: &[DiskIo]) -> Option<usize> {
+    if let Some(i) = disks.iter().position(|k| k.name.eq_ignore_ascii_case(&drive.name)) {
+        return Some(i);
+    }
+    // Linux: Drive.name is "nvme0n1" while DiskIo.name is "nvme0n1 <model>".
+    let prefix = format!("{} ", drive.name.to_lowercase());
+    if let Some(i) = disks.iter().position(|k| k.name.to_lowercase().starts_with(&prefix)) {
+        return Some(i);
+    }
+    // Windows fallback: match by "Disk <n>" even if drive letters differ in order.
+    let mut words = drive.name.split_whitespace();
+    if let (Some(a), Some(b)) = (words.next(), words.next())
+        && a.eq_ignore_ascii_case("disk")
+    {
+        let head = format!("disk {b}").to_lowercase();
+        let head_sp = format!("{head} ");
+        return disks.iter().position(|k| {
+            let low = k.name.to_lowercase();
+            low == head || low.starts_with(&head_sp)
+        });
+    }
+    None
+}
+
 impl App {
     pub(super) fn hardware(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -94,6 +119,7 @@ impl App {
             return;
         };
         let mut failed = None;
+        let mut jump: Option<perf::Part> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if !board.system.is_empty() {
                 ui.label(
@@ -113,48 +139,114 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 let s = snap.sys;
                 let warm = |t: f32, limit: f32| if t >= limit { RED } else { GREEN };
-                if let Some(t) = d.cpu.temp {
-                    charts::gauge(ui, t / 100.0, warm(t, 95.0), &format!("{t:.0}°C"), "Processor");
+                if let Some(t) = d.cpu.temp
+                    && charts::gauge_button(
+                        ui,
+                        t / 100.0,
+                        warm(t, 95.0),
+                        &format!("{t:.0}°C"),
+                        "Processor",
+                    )
+                    .on_hover_text("Open Processor in Performance")
+                    .clicked()
+                {
+                    jump = Some(perf::Part::Cpu);
                 }
-                charts::gauge(
+                if charts::gauge_button(
                     ui,
                     s.cpu / 100.0,
                     GREEN,
                     &format!("{:.0}%", s.cpu),
                     "Processor used",
-                );
+                )
+                .on_hover_text("Open Processor in Performance")
+                .clicked()
+                {
+                    jump = Some(perf::Part::Cpu);
+                }
                 let mem = s.mem_used as f32 / s.mem_total.max(1) as f32;
                 let color = if mem > 0.9 { RED } else { BLUE };
-                charts::gauge(ui, mem, color, &format!("{:.0}%", mem * 100.0), "Memory used");
-                for g in &d.gpus {
+                if charts::gauge_button(
+                    ui,
+                    mem,
+                    color,
+                    &format!("{:.0}%", mem * 100.0),
+                    "Memory used",
+                )
+                .on_hover_text("Open Memory in Performance")
+                .clicked()
+                {
+                    jump = Some(perf::Part::Mem);
+                }
+                for (gi, g) in d.gpus.iter().enumerate() {
                     if let Some(t) = g.temp {
                         let text = format!("{t:.0}°C");
-                        charts::gauge(ui, t / 100.0, warm(t, 90.0), &text, "Graphics card")
-                            .on_hover_text(&g.name);
+                        if charts::gauge_button(
+                            ui,
+                            t / 100.0,
+                            warm(t, 90.0),
+                            &text,
+                            "Graphics card",
+                        )
+                        .on_hover_text(format!("{}\nOpen in Performance", g.name))
+                        .clicked()
+                        {
+                            jump = Some(perf::Part::Gpu(gi));
+                        }
                     }
                 }
-                for d in rights.unwrap_or(drives) {
-                    let short: String = d.name.chars().take(14).collect();
-                    if let Some(w) = d.wear {
+                for drive in rights.unwrap_or(drives) {
+                    let short: String = drive.name.chars().take(14).collect();
+                    let target = match_disk(drive, &d.disks).map(perf::Part::Disk);
+                    if let Some(w) = drive.wear {
                         let left = 100u8.saturating_sub(w);
                         let color = if left < 10 { RED } else { GREEN };
                         let name = format!("Life {short}");
-                        charts::gauge(ui, left as f32 / 100.0, color, &format!("{left}%"), &name)
-                            .on_hover_text(format!(
-                                "{}: how much of the disk's life is left",
-                                d.model
-                            ));
+                        let tip = if target.is_some() {
+                            format!(
+                                "{}: how much of the disk's life is left\nOpen in Performance",
+                                drive.model
+                            )
+                        } else {
+                            format!("{}: how much of the disk's life is left", drive.model)
+                        };
+                        let resp = if target.is_some() {
+                            charts::gauge_button(
+                                ui,
+                                left as f32 / 100.0,
+                                color,
+                                &format!("{left}%"),
+                                &name,
+                            )
+                        } else {
+                            charts::gauge(
+                                ui,
+                                left as f32 / 100.0,
+                                color,
+                                &format!("{left}%"),
+                                &name,
+                            )
+                        };
+                        if resp.on_hover_text(tip).clicked() {
+                            jump = jump.or(target);
+                        }
                     }
-                    if let Some(t) = d.temp {
+                    if let Some(t) = drive.temp {
                         let text = format!("{t:.0}°C");
-                        charts::gauge(
-                            ui,
-                            t / 100.0,
-                            warm(t, 70.0),
-                            &text,
-                            &format!("Temp. {short}"),
-                        )
-                        .on_hover_text(&d.model);
+                        let name = format!("Temp. {short}");
+                        let tip = if target.is_some() {
+                            format!("{}\nOpen in Performance", drive.model)
+                        } else {
+                            drive.model.clone()
+                        };
+                        let resp = if target.is_some() {
+                            charts::gauge_button(ui, t / 100.0, warm(t, 70.0), &text, &name)
+                        } else {
+                            charts::gauge(ui, t / 100.0, warm(t, 70.0), &text, &name)
+                        };
+                        if resp.on_hover_text(tip).clicked() {
+                            jump = jump.or(target);
+                        }
                     }
                 }
             });
@@ -444,6 +536,10 @@ impl App {
                 });
             }
         });
+        if let Some(p) = jump {
+            self.page = Page::Perf;
+            self.part = p;
+        }
         if let Some(e) = failed {
             self.say(&ctx, false, e);
         }
@@ -496,9 +592,29 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn thousands() {
-        assert_eq!(super::many(7), "7");
-        assert_eq!(super::many(1234567), "1 234 567");
+        assert_eq!(many(7), "7");
+        assert_eq!(many(1234567), "1 234 567");
+    }
+
+    #[test]
+    fn matches_disks_across_windows_and_linux() {
+        let io = |name: &str| DiskIo { name: name.into(), ..Default::default() };
+        let drv = |name: &str| Drive { name: name.into(), ..Default::default() };
+
+        let win = [io("Disk 0 C: D:"), io("Disk 1 E:"), io("Disk 10 F:")];
+        assert_eq!(match_disk(&drv("Disk 0 C: D:"), &win), Some(0));
+        assert_eq!(match_disk(&drv("Disk 1 E:"), &win), Some(1));
+        assert_eq!(match_disk(&drv("Disk 0 D: C:"), &win), Some(0));
+        assert_eq!(match_disk(&drv("Disk 2 G:"), &win), None);
+
+        let lin = [io("nvme0n1 Samsung SSD 980"), io("nvme0n10 Backup"), io("sda")];
+        assert_eq!(match_disk(&drv("nvme0n1"), &lin), Some(0));
+        assert_eq!(match_disk(&drv("nvme0n10"), &lin), Some(1));
+        assert_eq!(match_disk(&drv("sda"), &lin), Some(2));
+        assert_eq!(match_disk(&drv("sdb"), &lin), None);
     }
 }

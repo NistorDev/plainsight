@@ -79,14 +79,20 @@ pub fn chart(
 }
 
 /// Small line under a name and a value, for the menu.
-pub fn spark(ui: &mut Ui, name: &str, value: &str, line: Line) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::hover());
+pub fn spark(ui: &mut Ui, name: &str, value: &str, line: Line) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::click());
     let p = ui.painter_at(r);
+    let v = ui.visuals();
     let font = FontId::proportional(12.0);
-    p.text(r.left_top(), Align2::LEFT_TOP, name, font.clone(), ui.visuals().weak_text_color());
-    p.text(r.right_top(), Align2::RIGHT_TOP, value, font, ui.visuals().text_color());
+    let label_color = if resp.hovered() { v.strong_text_color() } else { v.weak_text_color() };
+    p.text(r.left_top(), Align2::LEFT_TOP, name, font.clone(), label_color);
+    p.text(r.right_top(), Align2::RIGHT_TOP, value, font, v.text_color());
     let g = Rect::from_min_max(pos2(r.left(), r.top() + 18.0), r.max - vec2(0.0, 4.0));
-    p.rect_filled(g, 4.0, ui.visuals().faint_bg_color);
+    let bg = if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.faint_bg_color };
+    p.rect_filled(g, 4.0, bg);
+    if resp.hovered() {
+        p.rect_stroke(g, 4.0, v.widgets.hovered.bg_stroke, egui::StrokeKind::Inside);
+    }
     // The last two minutes, and a scale that fits them: at 3% a line at the bottom says nothing.
     let (data, color) = line;
     let data = &data[data.len().saturating_sub(SPARK)..];
@@ -101,10 +107,11 @@ pub fn spark(ui: &mut Ui, name: &str, value: &str, line: Line) {
         p.line(pts, Stroke::new(1.6, color));
     }
     if top < 100.0 {
-        let weak = ui.visuals().weak_text_color();
+        let weak = v.weak_text_color();
         let at = g.left_top() + vec2(2.0, 0.0);
         p.text(at, Align2::LEFT_TOP, format!("{top:.0}%"), FontId::proportional(10.0), weak);
     }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Readings in the small charts of the menu: two minutes at one per second.
@@ -112,10 +119,38 @@ const SPARK: usize = 120;
 
 /// Gauge: a percentage, with the value in the middle and the name below.
 pub fn gauge(ui: &mut Ui, part: f32, color: Color32, value: &str, name: &str) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(124.0, 118.0), Sense::hover());
+    gauge_inner(ui, part, color, value, name, false)
+}
+
+/// Clickable gauge card with hover highlight and pointer cursor.
+pub fn gauge_button(
+    ui: &mut Ui,
+    part: f32,
+    color: Color32,
+    value: &str,
+    name: &str,
+) -> egui::Response {
+    gauge_inner(ui, part, color, value, name, true)
+}
+
+fn gauge_inner(
+    ui: &mut Ui,
+    part: f32,
+    color: Color32,
+    value: &str,
+    name: &str,
+    clickable: bool,
+) -> egui::Response {
+    let sense = if clickable { Sense::click() } else { Sense::hover() };
+    let (r, resp) = ui.allocate_exact_size(vec2(124.0, 118.0), sense);
     let p = ui.painter_at(r);
     let v = ui.visuals();
-    p.rect_filled(r, 8.0, v.faint_bg_color);
+    let bg =
+        if clickable && resp.hovered() { v.widgets.hovered.weak_bg_fill } else { v.faint_bg_color };
+    p.rect_filled(r, 8.0, bg);
+    if clickable && resp.hovered() {
+        p.rect_stroke(r, 8.0, v.widgets.hovered.bg_stroke, egui::StrokeKind::Inside);
+    }
     let c = pos2(r.center().x, r.top() + 52.0);
     let arc = |to: f32| -> Vec<Pos2> {
         let n = (48.0 * to).ceil().max(1.0) as usize;
@@ -135,7 +170,7 @@ pub fn gauge(ui: &mut Ui, part: f32, color: Color32, value: &str, name: &str) ->
     p.text(c, Align2::CENTER_CENTER, value, font(17.0), v.strong_text_color());
     let at = pos2(r.center().x, r.bottom() - 6.0);
     p.text(at, Align2::CENTER_BOTTOM, name, font(12.0), v.weak_text_color());
-    resp
+    if clickable { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp }
 }
 
 /// Split bar, with a legend.
