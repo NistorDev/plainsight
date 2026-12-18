@@ -26,7 +26,7 @@
         "applicationCategory": "UtilitiesApplication",
         "applicationSubCategory": "System Monitor",
         "operatingSystem": "Windows 10, Windows 11, Linux (x64, ARM64), NixOS",
-        "softwareVersion": "0.7.3",
+        "softwareVersion": "0.8.0",
         "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
         "url": "https://nistordev.github.io/plainsight/",
         "codeRepository": "https://github.com/NistorDev/plainsight",
@@ -45,8 +45,8 @@
         "featureList": [
           "30-day local per-minute CPU, RAM, disk, GPU, temperature, and network history",
           "Baseline anomaly alerts and timed Close Watch reports",
-          "VS Code, Cursor, and VSCodium per-window subprocess grouping",
-          "Locked file and open handle finder (Windows and Linux)",
+          "VS Code, Cursor, and VSCodium per-window subprocess grouping with Freeze / Resume for processes, app trees, and editor windows",
+          "Locked file and open handle finder with drag-and-drop, clipboard paste, and one-click unlock (Windows and Linux)",
           "Open TCP/UDP ports and reverse tunnel detection (SSH, cloudflared, ngrok)",
           "Read-only folder disk treemap and unused large file finder",
           "Safe temporary-file cleanup and non-overwriting Recycle Bin / Trash recovery",
@@ -214,8 +214,8 @@
             <p>Records per-minute CPU, memory, disk, GPU, temperature, and network usage locally. Click or drag any range to see which program caused the spike.</p>
           </div>
           <div class="card">
-            <h3>Find Locked Files &amp; Open Handles</h3>
-            <p>See which process holds a file or folder open so you can safely close it — or list every file and library a program holds open (<code>pmon who</code> / <code>pmon open</code>).</p>
+            <h3>Find &amp; Unlock Locked Files</h3>
+            <p>Drag &amp; drop or paste any file or folder to see which process holds it open, then unlock or freeze it — or list everything a program holds open (<code>pmon who</code> / <code>pmon open</code>).</p>
           </div>
           <div class="card">
             <h3>Read-Only Disk Treemap &amp; Safe Cleanup</h3>

@@ -74,6 +74,7 @@ struct Stat<'a> {
     cpu: u64,
     threads: u32,
     start: u64,
+    frozen: bool,
 }
 
 /// The name can contain spaces and parentheses: it is cut at the LAST parenthesis.
@@ -87,6 +88,7 @@ fn parse_stat(s: &str) -> Option<Stat<'_>> {
         cpu: n(11)? + n(12)?,
         threads: n(17)? as u32,
         start: n(19)?,
+        frozen: matches!(f.first().copied(), Some("T" | "t")),
     })
 }
 
@@ -119,6 +121,7 @@ pub fn processes() -> Vec<RawProc> {
             threads: s.threads,
             io,
             kernel: (pid == 2 && s.comm == "kthreadd") || s.ppid == 2,
+            frozen: s.frozen,
         })
     };
     pids().into_iter().filter_map(one).collect()
@@ -211,8 +214,7 @@ pub fn is_critical(pid: u32, _name: &str) -> bool {
     pid <= 2
 }
 
-/// Without `force` it asks politely (SIGTERM); with `force`, SIGKILL.
-pub fn kill(key: Key, force: bool) -> Result<(), String> {
+fn send_signal(key: Key, sig: i32) -> Result<(), String> {
     let pid = i32::try_from(key.pid).map_err(|e| e.to_string())?;
     if pid <= 2 {
         return Err("system process".into());
@@ -221,7 +223,6 @@ pub fn kill(key: Key, force: bool) -> Result<(), String> {
         read(format!("/proc/{pid}/stat")).and_then(|s| parse_stat(&s).map(|s| s.start))
             == Some(key.start)
     };
-    let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
     let result =
         |r: i64| if r == 0 { Ok(()) } else { Err(std::io::Error::last_os_error().to_string()) };
     unsafe {
@@ -241,6 +242,19 @@ pub fn kill(key: Key, force: bool) -> Result<(), String> {
         libc::close(fd);
         r
     }
+}
+
+/// Without `force` it asks politely (SIGTERM); with `force`, SIGKILL.
+pub fn kill(key: Key, force: bool) -> Result<(), String> {
+    send_signal(key, if force { libc::SIGKILL } else { libc::SIGTERM })
+}
+
+/// Suspends (`SIGSTOP`) or resumes (`SIGCONT`) a process without losing its state.
+pub fn set_frozen(key: Key, freeze: bool) -> Result<(), String> {
+    if key.pid == std::process::id() {
+        return Err("cannot freeze Plainsight itself".into());
+    }
+    send_signal(key, if freeze { libc::SIGSTOP } else { libc::SIGCONT })
 }
 
 pub fn disks() -> Vec<Disk> {

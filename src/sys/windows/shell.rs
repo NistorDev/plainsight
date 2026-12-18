@@ -217,3 +217,55 @@ pub fn open_url(url: &str) {
     let (op, url) = (wide("open"), wide(url));
     unsafe { ShellExecuteW(null_mut(), op.as_ptr(), url.as_ptr(), null(), null(), SW_SHOWNORMAL) };
 }
+
+/// Reads either a copied Explorer file (`CF_HDROP`) or copied text (`CF_UNICODETEXT`).
+pub fn clipboard_path() -> Option<String> {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn OpenClipboard(hwnd: HWND) -> i32;
+        fn CloseClipboard() -> i32;
+        fn GetClipboardData(format: u32) -> HANDLE;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GlobalLock(h: HANDLE) -> *mut c_void;
+        fn GlobalUnlock(h: HANDLE) -> i32;
+    }
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn DragQueryFileW(hdrop: HANDLE, index: u32, file: *mut u16, cch: u32) -> u32;
+    }
+    const CF_UNICODETEXT: u32 = 13;
+    const CF_HDROP: u32 = 15;
+    unsafe {
+        if OpenClipboard(null_mut()) == 0 {
+            return None;
+        }
+        let mut out = None;
+        let hdrop = GetClipboardData(CF_HDROP);
+        if !hdrop.is_null() {
+            let len = DragQueryFileW(hdrop, 0, null_mut(), 0);
+            if len > 0 && len < 32_768 {
+                let mut buf = vec![0u16; len as usize + 1];
+                if DragQueryFileW(hdrop, 0, buf.as_mut_ptr(), buf.len() as u32) > 0 {
+                    out = Some(from_buf(&buf));
+                }
+            }
+        }
+        if out.is_none() {
+            let htext = GetClipboardData(CF_UNICODETEXT);
+            if !htext.is_null() {
+                let p = GlobalLock(htext).cast::<u16>();
+                if !p.is_null() {
+                    let text = from_ptr(p);
+                    GlobalUnlock(htext);
+                    if let Some(first) = text.lines().find(|l| !l.trim().is_empty()) {
+                        out = Some(first.trim().to_owned());
+                    }
+                }
+            }
+        }
+        CloseClipboard();
+        out
+    }
+}

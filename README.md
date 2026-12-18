@@ -16,10 +16,10 @@ It goes online only to check for new versions on GitHub (can be turned off) and 
 ## Problems Plainsight Solves
 
 - **"Why did my CPU, RAM, disk, or fan spike 2 hours ago?"** → **History** records per-minute resource usage for 30 days locally and lets you drag any time window to see which programs caused the spike.
-- **"Which program is locking this file or folder so I can't delete it?"** → **Locked files** (`pmon who <path>`) finds every process holding a handle, mapping, or working directory on that path.
+- **"Which program is locking this file or folder so I can't delete it?"** → **Locked files** (`pmon who <path>`) finds every process holding a handle, mapping, or working directory on that path — drag & drop or paste (`Ctrl+V` / **Paste** button, including Explorer copied files and `file://` URIs) and click **Unlock (Stop all)** or **Freeze**.
 - **"What is filling up my C: drive or home partition?"** → **Cleanup → What fills the disk** gives you a fast, strictly read-only treemap + file list, plus **Unused files** and safe temporary-file cleanup.
 - **"Which app opened this port or tunnel (ngrok, cloudflared, SSH)?"** → **Ports** (`pmon ports`) maps every listening/active TCP & UDP socket to its owning process, folder, and reachability.
-- **"Which VS Code / Cursor window is eating all my RAM?"** → **Processes** groups subprocesses under individual VS Code / Cursor / VSCodium windows.
+- **"Which VS Code / Cursor window is eating all my RAM — and can I pause it without losing state?"** → **Processes** groups subprocesses under individual VS Code / Cursor / VSCodium windows and lets you **Freeze / Resume** any compatible process, whole app tree, or editor window (`pmon freeze` / `pmon resume`) to drop CPU to 0% (and trim RAM to the pagefile on Windows) without closing it.
 - **"How do I clean bloatware or unused packages safely?"** → **Optimize → Debloat** provides reversible per-user Store app & ad cleanup on Windows, and repo package / orphan cleanup (`apt`, `dnf`, `pacman`, `flatpak`, `snap`, `nix`) with dry-run previews on Linux.
 - **"How do I check disk SMART health, RAM errors, or CPU stability without installing 4 tools?"** → **Hardware** combines NVMe/SATA SMART health, free-RAM & CPU stress tests, temperatures, and OS hardware error logs.
 - **"How do I inspect a headless Linux server over SSH?"** → **`pmon`** is a ~2 MB standalone CLI with zero GUI dependencies (`cpu`, `mem`, `io`, `ports`, `who`, `open`, `packages`, `history`, `record`).
@@ -43,7 +43,7 @@ It goes online only to check for new versions on GitHub (can be turned off) and 
 
 | Page | What it does |
 |---|---|
-| Processes | Apps, background, system; windows of each program (including individual VS Code / Cursor windows) and its subprocesses below it |
+| Processes | Apps, background, system; windows of each program (including individual VS Code / Cursor windows), subprocess trees, and **Freeze / Resume** on any compatible process, app, or editor window |
 | Performance | Processor, memory, graphics cards, every disk and every network interface, with top users |
 | Hardware | Disk SMART health, RAM modules and tests, processor stress test, CMOS battery, system-recorded hardware errors |
 | History | 30 days of per-minute history; click or drag any range on the chart to see who used resources then |
@@ -51,7 +51,7 @@ It goes online only to check for new versions on GitHub (can be turned off) and 
 | Cleanup | Bin/trash, temp, system updates; read-only folder disk map; large unused files; non-overwriting recovery from the bin |
 | Optimize | Top resource users now and over the last 24 hours; startup programs; reversible per-user debloat (Windows) and unused repo package & orphan cleanup (Linux) |
 | Security | Digital signatures / package ownership and heuristic flags; on-demand scan with your installed antivirus |
-| Locked files | Find who holds a file or folder open, or list everything a program currently holds open |
+| Locked files | Drag & drop or paste (`Ctrl+V` / **Paste**) a file or folder to find who holds it open, **Unlock (Stop all)** or **Freeze**, or list everything a program holds open |
 | Ports | Open ports, which app and folder own them, and who can reach them |
 | Services | View system services |
 | Startup | Programs that start with the computer, with enable/disable toggles |
@@ -95,7 +95,7 @@ Because official Windows binaries are currently unsigned (free Authenticode sign
 
 ### Terminal CLI (`pmon`)
 
-`pmon` is the lightweight headless terminal companion (~1.5–2.5 MB), built for SSH and servers too: `pmon help` lists all commands (`cpu`, `mem`, `io`, `ports`, `who`, `open`, `gpu`, `security`, `scan`, `windows`, `hardware`, `space`, `unused`, `packages`, `bin`, `services`, `startup`, `kill`, `history`, `record`). Started on Windows with a double click, it stays open in interactive mode (`pmon> `). The pre-0.6 Romanian command aliases still work.
+`pmon` is the lightweight headless terminal companion (~1.5–2.5 MB), built for SSH and servers too: `pmon help` lists all commands (`cpu`, `mem`, `io`, `ports`, `who`, `open`, `gpu`, `security`, `scan`, `windows`, `hardware`, `space`, `unused`, `packages`, `bin`, `services`, `startup`, `freeze`, `resume`, `kill`, `history`, `record`). Started on Windows with a double click, it stays open in interactive mode (`pmon> `). The pre-0.6 Romanian command aliases still work.
 
 ## Notification Area
 

@@ -5,6 +5,8 @@ pub struct Files {
     by_program: bool,
     path: String,
     locks: Job<(String, Result<LockReport, String>)>,
+    pub(super) recheck_on_kill: bool,
+    pub(super) recheck_at: Option<f64>,
     program: String,
     /// (program searched, what it has open, hidden processes, number of processes)
     items: Job<(String, Vec<OpenItem>, usize, usize)>,
@@ -19,6 +21,8 @@ impl Default for Files {
             by_program: false,
             path: String::new(),
             locks: Job::default(),
+            recheck_on_kill: false,
+            recheck_at: None,
             program: String::new(),
             items: Job::default(),
             show: [true, true, false],
@@ -26,6 +30,73 @@ impl Default for Files {
             grid: Grid::new(0, false),
         }
     }
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    let hex = |c: u8| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        b'A'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
+    };
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let (Some(hi), Some(lo)) = (hex(b[i + 1]), hex(b[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+}
+
+fn normalize_path_for(raw: &str, windows: bool) -> String {
+    let line = raw
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#'))
+        .unwrap_or("")
+        .trim();
+    let unquoted = if (line.starts_with('"') && line.ends_with('"') && line.len() >= 2)
+        || (line.starts_with('\'') && line.ends_with('\'') && line.len() >= 2)
+    {
+        &line[1..line.len() - 1]
+    } else {
+        line
+    }
+    .trim();
+    if unquoted.len() >= 7 && unquoted[..7].eq_ignore_ascii_case("file://") {
+        let mut rest = &unquoted[7..];
+        if rest.len() >= 10 && rest[..10].eq_ignore_ascii_case("localhost/") {
+            rest = &rest[9..];
+        }
+        let decoded = percent_decode(rest);
+        if windows {
+            let trimmed = if decoded.len() >= 3
+                && decoded.starts_with('/')
+                && decoded.as_bytes()[1].is_ascii_alphabetic()
+                && decoded.as_bytes()[2] == b':'
+            {
+                &decoded[1..]
+            } else {
+                &decoded
+            };
+            return trimmed.replace('/', "\\");
+        }
+        return decoded;
+    }
+    unquoted.to_owned()
+}
+
+pub(super) fn normalize_path(raw: &str) -> String {
+    normalize_path_for(raw, cfg!(windows))
 }
 
 impl Files {
@@ -40,7 +111,7 @@ impl App {
     pub(super) fn who_holds(&mut self, ctx: &egui::Context, path: String) {
         self.page = Page::Files;
         self.files.by_program = false;
-        self.files.path = path;
+        self.files.path = normalize_path(&path);
         self.find_locks(ctx);
     }
 
@@ -100,7 +171,9 @@ impl App {
     }
 
     fn find_locks(&mut self, ctx: &egui::Context) {
-        let path = self.files.path.trim().trim_matches('"').to_owned();
+        let path = normalize_path(&self.files.path);
+        self.files.path.clone_from(&path);
+        self.files.recheck_at = None;
         if !path.is_empty() {
             self.files.locks.start(ctx, move || {
                 let r = sys::lockers(std::path::Path::new(&path));
@@ -131,7 +204,7 @@ impl App {
                 e.request_focus();
             }
             go = e.lost_focus() && ui.input(|i| i.key_pressed(K::Enter));
-            go |= ui.button("Search").clicked();
+            go |= ui.add(main_button("Search")).clicked();
             if self.files.items.value.is_some() && ui.button("Another program").clicked() {
                 self.files.items.value = None;
                 self.files.program.clear();
@@ -226,18 +299,99 @@ impl App {
 
     fn file_holders(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        ui.label("Drag a file or folder anywhere onto the window, or type its path.");
+        let now = ui.input(|i| i.time);
+        if let Some(at) = self.files.recheck_at {
+            if now >= at && !self.files.locks.busy() {
+                self.files.recheck_at = None;
+                self.find_locks(&ctx);
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(120));
+            }
+        }
+        let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
+        let stroke_color = if hovering {
+            ink(ui, BLUE)
+        } else {
+            ui.visuals().widgets.noninteractive.bg_stroke.color
+        };
+        let fill = if hovering { BLUE.gamma_multiply(0.14) } else { ui.visuals().faint_bg_color };
+        egui::Frame::NONE
+            .fill(fill)
+            .stroke(Stroke::new(if hovering { 2.0 } else { 1.0 }, stroke_color))
+            .corner_radius(6.0)
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let msg = if hovering {
+                    RichText::new("Release to inspect & unlock this file or folder")
+                        .color(ink(ui, BLUE))
+                        .strong()
+                } else {
+                    RichText::new(
+                        "Drag & drop a file or folder here, paste with Ctrl+V / Paste, or type its path.",
+                    )
+                    .weak()
+                };
+                ui.label(msg);
+            });
+        ui.add_space(6.0);
+
+        let prev = self.files.path.clone();
+        let ctrl_v = ui.input(|i| i.modifiers.command && i.key_pressed(K::V));
+        let pasted_event = ui.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Paste(s) => Some(s.clone()),
+                _ => None,
+            })
+        });
         let mut go = false;
+        let mut paste_clicked = false;
         ui.horizontal(|ui| {
-            let w = ui.available_width() - 110.0;
+            let w = (ui.available_width() - 170.0).max(160.0);
             let e = ui.add(
                 egui::TextEdit::singleline(&mut self.files.path)
                     .hint_text(if cfg!(windows) { r"D:\Company\invoices.dbf" } else { "/srv/data" })
                     .desired_width(w),
             );
+            if std::mem::take(&mut self.focus_filter) {
+                e.request_focus();
+            }
             go = e.lost_focus() && ui.input(|i| i.key_pressed(K::Enter));
-            go |= ui.button("Search").clicked();
+            paste_clicked = ui
+                .button("Paste")
+                .on_hover_text("Paste a copied file or path from the clipboard (Ctrl+V).")
+                .clicked();
+            go |= ui.add(main_button("Search")).clicked();
         });
+        if paste_clicked {
+            if let Some(raw) = sys::clipboard_path() {
+                let norm = normalize_path(&raw);
+                if !norm.is_empty() {
+                    self.files.path = norm;
+                    go = true;
+                } else {
+                    self.say(&ctx, false, "Clipboard does not contain a file or path.".into());
+                }
+            } else {
+                self.say(&ctx, false, "Clipboard does not contain a file or path.".into());
+            }
+        } else if ctrl_v && self.files.path == prev {
+            // Handles both unfocused Ctrl+V and copied Explorer/file-manager files (CF_HDROP / URI).
+            if let Some(raw) =
+                pasted_event.filter(|s| !s.trim().is_empty()).or_else(sys::clipboard_path)
+            {
+                let norm = normalize_path(&raw);
+                if !norm.is_empty() {
+                    self.files.path = norm;
+                    go = true;
+                }
+            }
+        } else if self.files.path != prev && pasted_event.is_some() {
+            let norm = normalize_path(&self.files.path);
+            if norm != self.files.path {
+                self.files.path = norm;
+            }
+        }
         if go {
             self.find_locks(&ctx);
         }
@@ -249,6 +403,9 @@ impl App {
             return;
         }
         let mut stop = None;
+        let mut unlock_all: Option<(Vec<Key>, String)> = None;
+        let mut freeze_act: Option<(Key, bool)> = None;
+        let mut refresh = false;
         match &self.files.locks.value {
             None => {}
             Some((path, Err(e))) => {
@@ -256,15 +413,52 @@ impl App {
             }
             Some((path, Ok(r))) => {
                 ui.add_space(6.0);
-                if r.lockers.is_empty() {
-                    ui.strong(format!("No process found holding {path}"));
-                } else {
-                    let who = match r.lockers.len() {
-                        1 => "One process holds".to_owned(),
-                        n => format!("{n} processes hold"),
-                    };
-                    ui.strong(format!("{who} {path}"));
-                }
+                let live_keys: Vec<Key> = r
+                    .lockers
+                    .iter()
+                    .filter_map(|l| self.snap.procs.iter().find(|p| p.key.pid == l.pid))
+                    .filter(|p| !sys::is_critical(p.key.pid, &p.name))
+                    .map(|p| p.key)
+                    .collect();
+                ends(
+                    ui,
+                    |ui| {
+                        if r.lockers.is_empty() {
+                            ui.strong(format!("No process found holding {path}"));
+                        } else {
+                            let who = match r.lockers.len() {
+                                1 => "One process holds".to_owned(),
+                                n => format!("{n} processes hold"),
+                            };
+                            ui.strong(format!("{who} {path}"));
+                        }
+                    },
+                    |ui| {
+                        refresh = ui.button("Refresh").clicked();
+                        if !live_keys.is_empty() {
+                            let label = if live_keys.len() == 1 {
+                                "Unlock (Stop process)".to_owned()
+                            } else {
+                                format!("Unlock (Stop all {})", live_keys.len())
+                            };
+                            let btn = egui::Button::new(RichText::new(label).color(Color32::WHITE))
+                                .fill(RED_FILL);
+                            if ui
+                                .add(btn)
+                                .on_hover_text(
+                                    "Stop the locking process(es) so you can move, rename, or delete the file.",
+                                )
+                                .clicked()
+                            {
+                                let title = format!(
+                                    "{} holding {path}",
+                                    count(live_keys.len(), "process")
+                                );
+                                unlock_all = Some((live_keys.clone(), title));
+                            }
+                        }
+                    },
+                );
                 if let Some(note) = &r.note {
                     ui.label(RichText::new(note).weak());
                 }
@@ -278,6 +472,11 @@ impl App {
                                     self.icons.show(ui, p.map_or("", |p| &p.id.exe), &l.name);
                                     ui.strong(&l.name);
                                     ui.label(format!("PID {}", l.pid));
+                                    if p.is_some_and(|p| p.frozen) {
+                                        ui.label(
+                                            RichText::new("[Frozen]").color(ink(ui, BLUE)).strong(),
+                                        );
+                                    }
                                     ui.label(RichText::new(&l.how).weak());
                                 },
                                 |ui| {
@@ -286,6 +485,22 @@ impl App {
                                         .clicked()
                                     {
                                         stop = Some(p.map(|p| p.key));
+                                    }
+                                    if let Some(proc) = p.filter(|p| procs::can_freeze(p)) {
+                                        let (label, color) = if proc.frozen {
+                                            ("Resume", GREEN)
+                                        } else {
+                                            ("Freeze", BLUE)
+                                        };
+                                        if ui
+                                            .button(RichText::new(label).color(ink(ui, color)))
+                                            .on_hover_text(
+                                                "Pause or resume this process without closing it.",
+                                            )
+                                            .clicked()
+                                        {
+                                            freeze_act = Some((proc.key, !proc.frozen));
+                                        }
                                     }
                                 },
                             );
@@ -302,10 +517,49 @@ impl App {
             )
             .weak(),
         );
+        if refresh {
+            self.find_locks(&ctx);
+        }
+        if let Some((keys, title)) = unlock_all {
+            self.files.recheck_on_kill = true;
+            self.ask_stop(&ctx, keys, title, false);
+        }
+        if let Some((k, freeze)) = freeze_act {
+            self.freeze_keys(&ctx, &[k], freeze);
+        }
         match stop {
-            Some(Some(k)) => self.ask_kill(&ctx, k, false, false),
+            Some(Some(k)) => {
+                self.files.recheck_on_kill = true;
+                self.ask_kill(&ctx, k, false, false);
+            }
             Some(None) => self.say(&ctx, true, "The process has closed in the meantime.".into()),
             None => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_pasted_paths_and_file_uris() {
+        assert_eq!(
+            normalize_path_for("  \"C:\\Users\\Demo\\my file.docx\" \r\n", true),
+            r"C:\Users\Demo\my file.docx"
+        );
+        assert_eq!(
+            normalize_path_for("file:///C:/Users/Demo/my%20file.docx\n", true),
+            r"C:\Users\Demo\my file.docx"
+        );
+        assert_eq!(
+            normalize_path_for("file://localhost/C:/Data/test%231.dbf", true),
+            r"C:\Data\test#1.dbf"
+        );
+        assert_eq!(
+            normalize_path_for("# comment\nfile:///home/user/my%20doc.pdf\n", false),
+            "/home/user/my doc.pdf"
+        );
+        assert_eq!(normalize_path_for("'/srv/data/file.txt'", false), "/srv/data/file.txt");
     }
 }

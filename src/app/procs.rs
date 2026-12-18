@@ -16,6 +16,7 @@ pub enum Col {
 #[derive(Clone, Copy, Default)]
 struct Total {
     n: usize,
+    frozen: usize,
     cpu: f32,
     avg: f32,
     mem: u64,
@@ -27,6 +28,7 @@ struct Total {
 impl Total {
     fn add(&mut self, o: Total) {
         self.n += o.n;
+        self.frozen += o.frozen;
         self.cpu += o.cpu;
         self.avg += o.avg;
         self.mem += o.mem;
@@ -40,7 +42,16 @@ impl From<&Proc> for Total {
     fn from(p: &Proc) -> Self {
         let io = p.io.unwrap_or(0.0);
         let net = p.net.map_or(0.0, |n| n.0 + n.1);
-        Self { n: 1, cpu: p.cpu, avg: p.cpu_avg, mem: p.mem, gpu: p.gpu, io, net }
+        Self {
+            n: 1,
+            frozen: usize::from(p.frozen),
+            cpu: p.cpu,
+            avg: p.cpu_avg,
+            mem: p.mem,
+            gpu: p.gpu,
+            io,
+            net,
+        }
     }
 }
 
@@ -107,6 +118,11 @@ impl Default for Tree {
 /// The human-friendly name of a process.
 pub fn nice(p: &Proc) -> &str {
     if p.id.app.is_empty() { &p.name } else { &p.id.app }
+}
+
+/// Whether the process can safely be frozen and resumed without breaking the OS or Plainsight.
+pub(super) fn can_freeze(p: &Proc) -> bool {
+    !p.kernel && !sys::is_critical(p.key.pid, &p.name) && p.key.pid != std::process::id()
 }
 
 /// (main text, explanation) for a row.
@@ -342,6 +358,9 @@ impl Tree {
 
 impl App {
     pub(super) fn procs(&mut self, ui: &mut Ui) {
+        let frozen_keys: Vec<Key> =
+            self.snap.procs.iter().filter(|p| p.frozen && can_freeze(p)).map(|p| p.key).collect();
+        let mut resume_all = false;
         ends(
             ui,
             |ui| {
@@ -379,6 +398,14 @@ impl App {
                         self.tree.rerank = true;
                     }
                 }
+                if !frozen_keys.is_empty() {
+                    let label = RichText::new(format!("Resume all ({} frozen)", frozen_keys.len()))
+                        .color(Color32::WHITE);
+                    resume_all = ui
+                        .add(egui::Button::new(label).fill(GREEN_FILL))
+                        .on_hover_text("Resume every currently frozen process.")
+                        .clicked();
+                }
             },
             |ui| {
                 let cell = &self.engine.shared.interval_ms;
@@ -401,6 +428,10 @@ impl App {
                 }
             },
         );
+        if resume_all {
+            let ctx = ui.ctx().clone();
+            self.freeze_keys(&ctx, &frozen_keys, false);
+        }
         self.details(ui);
 
         let snap = self.snap.clone();
@@ -423,6 +454,7 @@ impl App {
         let mut toggle_win = None;
         let mut pick = None;
         let mut act: Option<(Key, bool, bool)> = None;
+        let mut freeze_act: Option<(Vec<Key>, bool)> = None;
         let mut look: Option<Key> = None;
         let weak = ui.visuals().weak_text_color();
         let flat = self.tree.flat;
@@ -496,6 +528,13 @@ impl App {
                                 };
                                 ui.label(RichText::new(format!("{name} ({n})")).strong());
                                 ui.label(RichText::new(count(sum.n, "process")).weak());
+                                if sum.frozen > 0 {
+                                    ui.label(
+                                        RichText::new(format!("[{} frozen]", sum.frozen))
+                                            .color(ink(ui, BLUE))
+                                            .strong(),
+                                    );
+                                }
                             });
                             let strong = ui_strong(&ctx);
                             r.col(|ui| right(ui, format!("{:.1}%", sum.cpu), strong));
@@ -514,6 +553,28 @@ impl App {
                         }
                         Row::Win { w, host, depth, kids, shut, sum } => {
                             let w = &snap.windows[*w];
+                            let mut win_keys: Vec<Key> = Vec::new();
+                            let mut seen = HashSet::new();
+                            for &pid in &w.members {
+                                if pid == w.host {
+                                    continue;
+                                }
+                                if let Some(&idx) = by_pid.get(&pid) {
+                                    for k in subtree(&snap.procs, snap.procs[idx].key) {
+                                        if k.pid != w.host
+                                            && seen.insert(k)
+                                            && let Some(&j) = by_pid.get(&k.pid)
+                                            && can_freeze(&snap.procs[j])
+                                        {
+                                            win_keys.push(k);
+                                        }
+                                    }
+                                }
+                            }
+                            let win_frozen = sum.frozen > 0
+                                || win_keys.iter().any(|k| {
+                                    by_pid.get(&k.pid).is_some_and(|&j| snap.procs[j].frozen)
+                                });
                             r.col(|ui| {
                                 ui.add_space(8.0 + *depth as f32 * 18.0);
                                 let (tri, resp) =
@@ -530,6 +591,11 @@ impl App {
                                 let n = if sum.n > 1 { format!(" ({})", sum.n) } else { "".into() };
                                 let name = RichText::new(format!("{}{n}", w.name)).strong();
                                 ui.add(egui::Label::new(name).truncate());
+                                if win_frozen {
+                                    ui.label(
+                                        RichText::new("[Frozen]").color(ink(ui, BLUE)).strong(),
+                                    );
+                                }
                                 if w.title != w.name {
                                     let t = RichText::new(&*w.title).color(weak);
                                     ui.add(egui::Label::new(t).truncate());
@@ -563,19 +629,34 @@ impl App {
                             } else if resp.clicked() && *kids {
                                 toggle_win = Some(w.id);
                             }
-                            if w.real {
-                                resp.clone().on_hover_text(
+                            if w.real || !win_keys.is_empty() {
+                                let hint = if w.real {
                                     "Double click: bring the window to the front. Right \
-                                        click: other actions.",
-                                );
+                                        click: freeze, resume, or close."
+                                } else {
+                                    "Right click: freeze or resume this window's subprocesses."
+                                };
+                                resp.clone().on_hover_text(hint);
                                 resp.context_menu(|ui| {
-                                    if ui.button("Bring to front").clicked() {
-                                        sys::focus_window(w.id);
-                                        ui.close();
+                                    if !win_keys.is_empty() {
+                                        if win_frozen && ui.button("Resume window").clicked() {
+                                            freeze_act = Some((win_keys.clone(), false));
+                                            ui.close();
+                                        }
+                                        if !win_frozen && ui.button("Freeze window").clicked() {
+                                            freeze_act = Some((win_keys.clone(), true));
+                                            ui.close();
+                                        }
                                     }
-                                    if ui.button("Close the window").clicked() {
-                                        sys::close_window(w.id);
-                                        ui.close();
+                                    if w.real {
+                                        if ui.button("Bring to front").clicked() {
+                                            sys::focus_window(w.id);
+                                            ui.close();
+                                        }
+                                        if ui.button("Close the window").clicked() {
+                                            sys::close_window(w.id);
+                                            ui.close();
+                                        }
                                     }
                                 });
                             }
@@ -605,6 +686,15 @@ impl App {
                         }
                         let name = if sum.n > 1 { format!("{name} ({})", sum.n) } else { name };
                         ui.label(name);
+                        if p.frozen || (sum.frozen > 0 && sum.frozen == sum.n) {
+                            ui.label(RichText::new("[Frozen]").color(ink(ui, BLUE)).strong());
+                        } else if sum.frozen > 0 {
+                            ui.label(
+                                RichText::new(format!("[{} frozen]", sum.frozen))
+                                    .color(ink(ui, BLUE))
+                                    .strong(),
+                            );
+                        }
                         ui.add(egui::Label::new(RichText::new(about).color(weak)).truncate());
                     });
                     r.col(|ui| heat(ui, sum.cpu / 25.0, GREEN, &format!("{:.1}%", sum.cpu)));
@@ -648,6 +738,33 @@ impl App {
                             }
                             c
                         };
+                        let can = can_freeze(p);
+                        if kids {
+                            let family_keys: Vec<Key> = subtree(&snap.procs, p.key)
+                                .into_iter()
+                                .filter(|k| {
+                                    by_pid.get(&k.pid).is_some_and(|&j| can_freeze(&snap.procs[j]))
+                                })
+                                .collect();
+                            let any_frozen = family_keys
+                                .iter()
+                                .any(|k| by_pid.get(&k.pid).is_some_and(|&j| snap.procs[j].frozen));
+                            let any_running = family_keys.iter().any(|k| {
+                                by_pid.get(&k.pid).is_some_and(|&j| !snap.procs[j].frozen)
+                            });
+                            if any_running && item("Freeze whole app") {
+                                freeze_act = Some((family_keys.clone(), true));
+                            }
+                            if any_frozen && item("Resume whole app") {
+                                freeze_act = Some((family_keys, false));
+                            }
+                        }
+                        if can {
+                            let label = if p.frozen { "Resume" } else { "Freeze" };
+                            if item(label) {
+                                freeze_act = Some((vec![p.key], !p.frozen));
+                            }
+                        }
                         if kids && item("Stop the whole app") {
                             act = Some((p.key, true, false));
                         }
@@ -699,6 +816,9 @@ impl App {
         if let Some((k, tree, force)) = act {
             self.ask_kill(&ctx, k, tree, force);
         }
+        if let Some((keys, freeze)) = freeze_act {
+            self.freeze_keys(&ctx, &keys, freeze);
+        }
         if let Some(k) = look {
             self.show_open(&ctx, k);
         }
@@ -710,12 +830,21 @@ impl App {
             return;
         };
         let p = &snap.procs[i];
-        let family = subtree(&snap.procs, p.key).len() - 1;
+        let sub = subtree(&snap.procs, p.key);
+        let family = sub.len() - 1;
+        let family_keys: Vec<Key> = sub
+            .into_iter()
+            .filter(|k| snap.procs.iter().any(|q| q.key == *k && can_freeze(q)))
+            .collect();
+        let family_frozen =
+            family_keys.iter().any(|k| snap.procs.iter().any(|q| q.key == *k && q.frozen));
+        let can = can_freeze(p);
         if self.gentle.is_none_or(|g| g.0 != p.key) {
             self.gentle = Some((p.key, sys::is_gentle(p.key.pid)));
         }
         let gentle = self.gentle.is_some_and(|g| g.1);
         let mut act = None;
+        let mut freeze_act: Option<(Vec<Key>, bool)> = None;
         let (mut close, mut look, mut calm) = (false, false, false);
         egui::Panel::bottom("details").show(ui, |ui| {
             ui.add_space(6.0);
@@ -724,6 +853,9 @@ impl App {
                 |ui| {
                     self.icons.show(ui, &p.id.exe, &p.name);
                     ui.heading(nice(p));
+                    if p.frozen {
+                        ui.label(RichText::new("[Frozen]").color(ink(ui, BLUE)).strong());
+                    }
                     ui.label(RichText::new(&*p.id.role).weak());
                 },
                 |ui| {
@@ -740,6 +872,35 @@ impl App {
                     }
                     if ui.button(RichText::new("Stop").color(ink(ui, RED))).clicked() {
                         act = Some(false);
+                    }
+                    if family > 0 && !family_keys.is_empty() {
+                        let (label, color) = if family_frozen {
+                            ("Resume whole app", GREEN)
+                        } else {
+                            ("Freeze whole app", BLUE)
+                        };
+                        if ui
+                            .button(RichText::new(label).color(ink(ui, color)))
+                            .on_hover_text(
+                                "Suspends or resumes the app and its subprocesses without losing state.",
+                            )
+                            .clicked()
+                        {
+                            freeze_act = Some((family_keys.clone(), !family_frozen));
+                        }
+                    }
+                    if can {
+                        let (label, color) =
+                            if p.frozen { ("Resume", GREEN) } else { ("Freeze", BLUE) };
+                        if ui
+                            .button(RichText::new(label).color(ink(ui, color)))
+                            .on_hover_text(
+                                "Suspends execution without closing or losing state (0% CPU).",
+                            )
+                            .clicked()
+                        {
+                            freeze_act = Some((vec![p.key], !p.frozen));
+                        }
                     }
                     let text = if gentle { "Normal priority" } else { "Low priority" };
                     calm = ui
@@ -806,6 +967,9 @@ impl App {
         }
         if let Some(tree) = act {
             self.ask_kill(&ctx, key, tree, false);
+        }
+        if let Some((keys, freeze)) = freeze_act {
+            self.freeze_keys(&ctx, &keys, freeze);
         }
     }
 }

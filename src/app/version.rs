@@ -100,16 +100,23 @@ impl App {
         }
     }
 
-    /// The menu button: usually discreet, green when there is something new.
+    /// The menu button: clearly clickable About button, green when an update is available.
     pub(super) fn version_button(&mut self, ui: &mut Ui) {
+        let size = vec2(ui.available_width(), 26.0);
         let clicked = match &self.version.found {
             Some(r) => {
-                let text = RichText::new(format!("Update to {}", r.version));
-                ui.add(egui::Button::new(text.color(Color32::WHITE)).fill(GREEN_FILL)).clicked()
+                let text = RichText::new(format!("Update to {}", r.version)).color(Color32::WHITE);
+                ui.add(egui::Button::new(text).fill(GREEN_FILL).min_size(size))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("A new version is ready — click to see notes and update.")
+                    .clicked()
             }
             None => {
-                let text = RichText::new(format!("version {}", update::VERSION)).weak();
-                ui.add(egui::Button::new(text).frame(false)).clicked()
+                let text = RichText::new(format!("About  ·  v{}", update::VERSION));
+                ui.add(egui::Button::new(text).min_size(size))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("About Plainsight, links, and update check.")
+                    .clicked()
             }
         };
         self.version.show |= clicked;

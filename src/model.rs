@@ -23,6 +23,7 @@ pub struct RawProc {
     /// Bytes read and written; `None` when the system does not let us see them.
     pub io: Option<(u64, u64)>,
     pub kernel: bool,
+    pub frozen: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -71,6 +72,7 @@ pub struct Proc {
     /// Bytes per second (received, sent) over the network; `None` = cannot be known.
     pub net: Option<(f64, f64)>,
     pub kernel: bool,
+    pub frozen: bool,
     pub id: Identity,
     pub group: Group,
     /// The title of the main window, if it has one.

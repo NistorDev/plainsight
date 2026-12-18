@@ -170,6 +170,7 @@ impl Sampler {
                 io,
                 net: net_of(r.key.pid),
                 kernel: r.kernel,
+                frozen: r.frozen,
                 id,
                 group: if title.is_some() { Group::App } else { was.group },
                 title: title.map(|t| t.0),
@@ -374,6 +375,7 @@ pub fn blank(pid: u32, ppid: u32, start: u64) -> Proc {
         io: None,
         net: None,
         kernel: false,
+        frozen: false,
         id: Identity::default(),
         group: Group::Background,
         title: None,
@@ -479,6 +481,20 @@ mod tests {
         assert!(sys::set_gentle(wrong, true).is_err());
         sys::set_gentle(key, true).unwrap();
         assert!(sys::is_gentle(key.pid));
+        assert!(sys::set_frozen(wrong, true).is_err());
+        sys::set_frozen(key, true).unwrap();
+        let wait_frozen = |want: bool| {
+            for _ in 0..25 {
+                if sys::processes().into_iter().any(|p| p.key == key && p.frozen == want) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        };
+        assert!(wait_frozen(true), "process should report frozen");
+        sys::set_frozen(key, false).unwrap();
+        assert!(wait_frozen(false), "process should report resumed");
         sys::kill(key, true).unwrap();
         child.wait().unwrap();
     }

@@ -421,7 +421,7 @@ impl App {
                 ui.label(format!("{} files checked", s.progress.done.load(Relaxed)));
                 ctx.request_repaint_after(std::time::Duration::from_millis(300));
             } else {
-                start = ui.button(RichText::new("Search").strong()).clicked();
+                start = ui.add(main_button("Search")).clicked();
             }
             ui.separator();
             ui.label("Unused for");

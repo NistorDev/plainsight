@@ -21,6 +21,8 @@ pmon - process monitor for the terminal (Plainsight CLI)
   pmon services [text]
   pmon startup                          startup programs
   pmon kill <pid> [--force]             stops a process
+  pmon freeze <pid>                     suspends a process without losing its state
+  pmon resume <pid>                     resumes a frozen process
   pmon history [\"YYYY-MM-DD HH:MM\"] [-m 60]
                                         usage in a time range (the last hour by default)
   pmon record                           writes the history until Ctrl+C";
@@ -316,6 +318,19 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             sys::kill(p.key, args.iter().any(|a| a == "--force" || a == "--forta"))?;
             println!("Asked to stop: {} ({pid})", p.name);
+        }
+        "freeze" | "resume" => {
+            let freeze = cmd == "freeze";
+            let pid: u32 = args.get(1).and_then(|p| p.parse().ok()).ok_or("the PID is missing")?;
+            let p = sys::processes()
+                .into_iter()
+                .find(|p| p.key.pid == pid)
+                .ok_or("there is no such process")?;
+            if sys::is_critical(pid, &p.name) {
+                return Err(format!("{} is a vital system process, I will not freeze it", p.name));
+            }
+            sys::set_frozen(p.key, freeze)?;
+            println!("{}: {} ({pid})", if freeze { "Frozen" } else { "Resumed" }, p.name);
         }
         "history" | "istoric" => {
             let mins: i64 = opt(args, "-m").and_then(|m| m.parse().ok()).unwrap_or(60);

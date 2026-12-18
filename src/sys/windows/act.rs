@@ -35,6 +35,47 @@ pub fn is_gentle(pid: u32) -> bool {
     })
 }
 
+/// Suspends or resumes a process without losing its state; trims RAM on freeze when allowed.
+pub fn set_frozen(key: Key, freeze: bool) -> Result<(), String> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetProcessWorkingSetSize(h: HANDLE, min: usize, max: usize) -> i32;
+    }
+    if key.pid <= 4 {
+        return Err("system process".into());
+    }
+    if key.pid == std::process::id() {
+        return Err("cannot freeze Plainsight itself".into());
+    }
+    const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
+    const PROCESS_SET_QUOTA: u32 = 0x0100;
+    let h = Owned::process(key.pid, PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION)
+        .ok_or_else(last_error)?;
+    unsafe {
+        let (mut c, mut e, mut k, mut u) = (zeroed::<FILETIME>(), zeroed(), zeroed(), zeroed());
+        GetProcessTimes(h.0, &mut c, &mut e, &mut k, &mut u);
+        if ((c.dwHighDateTime as u64) << 32 | c.dwLowDateTime as u64) != key.start {
+            return Err("the process has already closed".into());
+        }
+        let st = if freeze { NtSuspendProcess(h.0) } else { NtResumeProcess(h.0) };
+        if st < 0 {
+            return Err(format!(
+                "could not {} process (NTSTATUS 0x{:08X})",
+                if freeze { "freeze" } else { "resume" },
+                st as u32
+            ));
+        }
+        if freeze
+            && let Some(q) =
+                Owned::process(key.pid, PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION)
+        {
+            // Best-effort: move inactive pages to the pagefile while frozen.
+            SetProcessWorkingSetSize(q.0, usize::MAX, usize::MAX);
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn write(
     root: HKEY,
     path: &str,

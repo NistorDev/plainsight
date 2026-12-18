@@ -173,6 +173,28 @@ pub fn open_url(url: &str) {
     launch(c);
 }
 
+/// Reads a file path or text from the Linux clipboard (Wayland or X11).
+pub fn clipboard_path() -> Option<String> {
+    let cmds: [(&str, &[&str]); 4] = [
+        ("wl-paste", &["--no-newline", "--type", "text/uri-list"]),
+        ("wl-paste", &["--no-newline"]),
+        ("xclip", &["-o", "-selection", "clipboard"]),
+        ("xsel", &["-ob"]),
+    ];
+    for (bin, args) in cmds {
+        let Ok(o) = Command::new(super::hw::find_bin(bin)).args(args).output() else { continue };
+        if !o.status.success() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&o.stdout);
+        let first = text.lines().find(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'));
+        if let Some(line) = first {
+            return Some(line.trim().to_owned());
+        }
+    }
+    None
+}
+
 /// On Linux the "signature" is membership in a package installed by the administrator.
 pub fn signatures(files: &[String]) -> HashMap<String, Signature> {
     let mut out = HashMap::new();

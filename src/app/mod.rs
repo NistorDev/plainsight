@@ -602,6 +602,7 @@ impl App {
             self.kill_now(ctx, ask);
         } else if no || m.should_close() {
             self.ask = None;
+            self.files.recheck_on_kill = false;
         }
     }
 
@@ -610,12 +611,55 @@ impl App {
         self.care.stopped(&ask.keys, ctx.input(|i| i.time));
         let errors: Vec<String> =
             ask.keys.iter().filter_map(|k| sys::kill(*k, ask.force).err()).collect();
+        if std::mem::take(&mut self.files.recheck_on_kill) {
+            self.files.recheck_at = Some(ctx.input(|i| i.time) + 0.5);
+        }
         match errors.first() {
             None => self.say(ctx, true, format!("Asked to stop: {}", ask.title)),
             Some(e) if total == 1 => self.say(ctx, false, format!("It did not stop: {e}")),
             Some(e) => {
                 let bad = errors.len();
                 self.say(ctx, false, format!("{bad} of {total} did not stop: {e}"));
+            }
+        }
+    }
+
+    pub(super) fn freeze_keys(&mut self, ctx: &egui::Context, keys: &[Key], freeze: bool) {
+        let mut allowed = Vec::new();
+        for &k in keys {
+            if k.pid == std::process::id() {
+                continue;
+            }
+            let ok = self.snap.procs.iter().find(|p| p.key == k).is_none_or(procs::can_freeze);
+            if ok {
+                allowed.push(k);
+            }
+        }
+        if allowed.is_empty() {
+            self.say(
+                ctx,
+                false,
+                "Cannot freeze or resume a protected system process or Plainsight itself.".into(),
+            );
+            return;
+        }
+        let errors: Vec<String> =
+            allowed.iter().filter_map(|k| sys::set_frozen(*k, freeze).err()).collect();
+        let verb = if freeze { "Frozen" } else { "Resumed" };
+        let total = allowed.len();
+        match errors.first() {
+            None if total == 1 => {
+                let k = allowed[0];
+                let name =
+                    self.snap.procs.iter().find(|p| p.key == k).map(nice).unwrap_or("process");
+                self.say(ctx, true, format!("{verb}: {name} (PID {})", k.pid));
+            }
+            None => self.say(ctx, true, format!("{verb} {}.", count(total, "process"))),
+            Some(e) if total == 1 => self.say(ctx, false, format!("Could not change state: {e}")),
+            Some(e) => {
+                let bad = errors.len();
+                let act = if freeze { "freeze" } else { "resume" };
+                self.say(ctx, false, format!("{bad} of {total} could not {act}: {e}"));
             }
         }
     }
@@ -1048,6 +1092,22 @@ impl eframe::App for App {
         self.confirm(&ctx);
         self.make_sure(&ctx);
         self.about(&ctx);
+        if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+            egui::Area::new(egui::Id::unique("drop-overlay"))
+                .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+                .order(egui::Order::Foreground)
+                .show(&ctx, |ui| {
+                    egui::Frame::popup(ui.style())
+                        .stroke(Stroke::new(2.0, ink(ui, BLUE)))
+                        .inner_margin(egui::Margin::symmetric(24, 16))
+                        .show(ui, |ui| {
+                            ui.heading(
+                                RichText::new("Drop file or folder to inspect & unlock")
+                                    .color(ink(ui, BLUE)),
+                            );
+                        });
+                });
+        }
         if let Some((until, ok, text)) = &self.toast {
             if ctx.input(|i| i.time) > *until {
                 self.toast = None;

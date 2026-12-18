@@ -50,6 +50,8 @@ unsafe extern "system" {
         len: u32,
         ret: *mut u32,
     ) -> i32;
+    fn NtSuspendProcess(h: HANDLE) -> i32;
+    fn NtResumeProcess(h: HANDLE) -> i32;
 }
 const INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
 
@@ -95,6 +97,26 @@ struct Spi {
 }
 
 const _: () = assert!(size_of::<Spi>() == 256, "64-bit Windows only");
+
+/// SYSTEM_THREAD_INFORMATION on 64 bits; immediately follows `Spi`.
+#[repr(C)]
+struct Sti {
+    kernel_time: i64,
+    user_time: i64,
+    create_time: i64,
+    wait_time: u32,
+    _pad: u32,
+    start_address: usize,
+    client_id: [usize; 2],
+    priority: i32,
+    base_priority: i32,
+    context_switches: u32,
+    thread_state: u32,
+    wait_reason: u32,
+    _pad2: u32,
+}
+
+const _: () = assert!(size_of::<Sti>() == 80, "64-bit Windows only");
 
 /// A handle that closes automatically.
 struct Owned(HANDLE);
@@ -176,6 +198,15 @@ pub fn processes() -> Vec<RawProc> {
                 let s = unsafe { std::slice::from_raw_parts(p.name.ptr, p.name.len as usize / 2) };
                 String::from_utf16_lossy(s)
             };
+            let t_off = off + size_of::<Spi>();
+            let t_count = p.threads as usize;
+            let frozen = t_count > 0
+                && t_off.saturating_add(t_count.saturating_mul(size_of::<Sti>())) <= total_bytes
+                && unsafe {
+                    let slice = std::slice::from_raw_parts(base.add(t_off).cast::<Sti>(), t_count);
+                    // ThreadState 5 = Waiting, WaitReason 5 = Suspended.
+                    slice.iter().all(|t| t.thread_state == 5 && t.wait_reason == 5)
+                };
             out.push(RawProc {
                 key: Key { pid, start: p.create as u64 },
                 ppid: p.ppid as u32,
@@ -185,6 +216,7 @@ pub fn processes() -> Vec<RawProc> {
                 threads: p.threads,
                 io: Some((p.read as u64, p.write as u64)),
                 kernel: false,
+                frozen,
             });
         }
         if p.next == 0 {
