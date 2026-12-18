@@ -247,7 +247,8 @@
       </section>
 
       <section>
-        <h2>How Plainsight Compares</h2>
+        <h2>One Tool Instead of 5–6 Separate Utilities</h2>
+        <p style="color: var(--muted); margin-top: -0.35rem; margin-bottom: 1rem;">Most utilities excel at a single job on a single OS. <strong>Plainsight combines live monitoring, 30-day history, locked-file &amp; port inspection, a read-only disk treemap, safe cleanup, hardware SMART/RAM diagnostics, and reversible debloat</strong> into one portable pure-Rust binary for both Windows and Linux — no need to install or juggle separate tools.</p>
         <table>
           <thead>
             <tr>
@@ -260,10 +261,11 @@
             </tr>
           </thead>
           <tbody>
-            <tr><td>Windows &amp; Linux native</td><td class="yes">Yes</td><td>Windows</td><td>Windows</td><td>Windows</td><td>Linux / macOS</td></tr>
-            <tr><td>30-day per-minute history</td><td class="yes">Yes</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
-            <tr><td>Locked files &amp; open ports</td><td class="yes">Yes</td><td>No</td><td>Partial</td><td>No</td><td>No</td></tr>
-            <tr><td>Read-only disk treemap + cleanup</td><td class="yes">Yes</td><td>No</td><td>No</td><td>Treemap only</td><td>No</td></tr>
+            <tr><td>Windows &amp; Linux native</td><td class="yes">Yes</td><td>Windows</td><td>Windows</td><td>Windows</td><td>Linux / macOS / BSD <em>(btop: Win port)</em></td></tr>
+            <tr><td>30-day per-minute history</td><td class="yes">Yes</td><td>UWP totals only</td><td>Session only</td><td>No</td><td>No</td></tr>
+            <tr><td>Locked files &amp; open handles</td><td class="yes">Yes</td><td>Via Resource Monitor</td><td>Yes (Windows)</td><td>No</td><td>No</td></tr>
+            <tr><td>Open ports &amp; tunnel detection</td><td class="yes">Yes</td><td>Via Resource Monitor</td><td>Ports only</td><td>No</td><td>No</td></tr>
+            <tr><td>Disk treemap + safe temp cleanup</td><td class="yes">Yes</td><td>No</td><td>No</td><td>Treemap only</td><td>No</td></tr>
             <tr><td>SMART health + RAM/CPU tests</td><td class="yes">Yes</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
             <tr><td>Windows &amp; Linux debloat</td><td class="yes">Yes</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
             <tr><td>Headless SSH CLI (<code>pmon</code>)</td><td class="yes">Yes</td><td>No</td><td>No</td><td>No</td><td>Yes</td></tr>

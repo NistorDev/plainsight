@@ -26,18 +26,20 @@ It goes online only to check for new versions on GitHub (can be turned off) and 
 
 ## How It Compares
 
-| Capability | Plainsight | Windows Task Manager | Process Explorer / System Informer | WinDirStat / WizTree | LockHunter / TCPView | htop / btop |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Native cross-platform (Windows + Linux) | **Yes** | Windows only | Windows only | Windows only | Windows only | Linux / macOS |
-| 30-day per-minute resource history | **Yes** | No | No | No | No | No |
-| Baseline anomaly alerts | **Yes** | No | No | No | No | No |
-| Locked file finder + open handles | **Yes** | Partial | Yes | No | Yes | No |
-| Open ports & tunnel detection | **Yes** | No | Partial | No | Yes | No |
-| Read-only disk treemap + safe cleanup | **Yes** | No | No | Treemap only | No | No |
-| Disk SMART health + RAM/CPU tests | **Yes** | No | No | No | No | No |
-| Reversible debloat / unused repo packages | **Yes** | No | No | No | No | No |
-| Headless SSH CLI companion (`pmon`) | **Yes** | No | No | No | No | Yes |
-| Single portable binary, no install | **Yes** | Built-in | Yes | Portable option | Installer/portable | Package |
+Most system utilities focus on a single job and a single OS (a live task manager, a locked-file finder, a port viewer, a disk treemap, a SMART tool, or a debloater). **Plainsight combines all of them into one portable pure-Rust binary for both Windows and Linux** — so you don't need 5–6 separate utilities installed — and adds **30-day per-minute history** and **baseline anomaly alerts** to diagnose spikes after they happen.
+
+| Capability | Plainsight | Windows Task Manager | Process Explorer / System Informer | WinDirStat / WizTree | htop / btop |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Native Windows + Linux | **Yes** | Windows only | Windows only | Windows only | Linux / macOS / BSD *(btop: Win port)* |
+| 30-day per-minute resource history | **Yes** | UWP totals only | Session graphs only | No | No |
+| Baseline anomaly alerts | **Yes** | No | No | No | No |
+| Locked file finder + open handles | **Yes** | Via Resource Monitor | Yes | No | No |
+| Open ports & reverse tunnel detection | **Yes** | Via Resource Monitor | Ports only *(no tunnel detection)* | No | No |
+| Read-only disk treemap + safe temp cleanup | **Yes** | No | No | Treemap *(no temp cleanup)* | No |
+| Disk SMART health + RAM/CPU stress tests | **Yes** | No | No | No | No |
+| Reversible debloat / unused repo packages | **Yes** | No | No | No | No |
+| Headless SSH CLI companion (`pmon`) | **Yes** | No | No | No | Yes |
+| Single portable binary, no install | **Yes** | Built-in | Procexp: yes / SI: folder | Portable option | Package / binary |
 
 ## Tech Stack
 
