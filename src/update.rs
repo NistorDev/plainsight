@@ -16,9 +16,32 @@ pub const PROBE: &str = "--versiune";
 const API: &str = "https://api.github.com";
 const SITE: &str = "https://github.com";
 
-/// "name/repo"; empty when the program was compiled outside a GitHub repo.
+/// "name/repo"; uses `PLAINSIGHT_REPO` if set at compile time, otherwise `repository` from Cargo.toml.
 pub fn repo() -> &'static str {
-    option_env!("PLAINSIGHT_REPO").unwrap_or("")
+    if let Some(r) = option_env!("PLAINSIGHT_REPO") {
+        return r;
+    }
+    env!("CARGO_PKG_REPOSITORY")
+        .trim_end_matches('/')
+        .strip_prefix("https://github.com/")
+        .unwrap_or("")
+}
+
+/// True when running from an immutable `/nix/store/...` path (updates must go through Nix).
+pub fn is_nix_install() -> bool {
+    std::env::current_exe().ok().is_some_and(|p| p.starts_with("/nix/store"))
+}
+
+/// Web URL for a specific GitHub Release tag or the latest release page.
+pub fn release_url(version: Option<&str>) -> String {
+    let r = repo();
+    if r.is_empty() {
+        return String::new();
+    }
+    match version {
+        Some(v) => format!("{SITE}/{r}/releases/tag/v{}", v.trim_start_matches('v')),
+        None => format!("{SITE}/{r}/releases/latest"),
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -139,6 +162,9 @@ fn beside(p: &Path, end: &str) -> PathBuf {
 
 /// Downloads, checks and puts the new files in place. Returns the program to start.
 pub fn install(r: &Release) -> Result<PathBuf, String> {
+    if is_nix_install() {
+        return Err("installed via Nix — update with nixos-rebuild or nix flake update".into());
+    }
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let cli_asset = asset_name("pmon");
     let cli_short = if cfg!(windows) { "pmon.exe" } else { "pmon" };
@@ -271,6 +297,9 @@ mod tests {
         assert_eq!(number("0.4"), None);
         assert_eq!(number("v1.2.3-beta"), None);
         assert!(number(VERSION).is_some());
+        assert!(!repo().is_empty());
+        assert!(release_url(Some("0.7.3")).ends_with("/releases/tag/v0.7.3"));
+        assert!(release_url(None).ends_with("/releases/latest"));
     }
 
     #[test]

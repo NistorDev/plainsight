@@ -105,10 +105,21 @@ impl App {
         let size = vec2(ui.available_width(), 26.0);
         let clicked = match &self.version.found {
             Some(r) => {
-                let text = RichText::new(format!("Update to {}", r.version)).color(Color32::WHITE);
+                let nix = update::is_nix_install();
+                let label = if nix {
+                    format!("New: v{}", r.version)
+                } else {
+                    format!("Update to {}", r.version)
+                };
+                let tip = if nix {
+                    "A new version is available — click to view notes and Nix update instructions."
+                } else {
+                    "A new version is ready — click to see notes and update."
+                };
+                let text = RichText::new(label).color(Color32::WHITE);
                 ui.add(egui::Button::new(text).fill(GREEN_FILL).min_size(size))
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text("A new version is ready — click to see notes and update.")
+                    .on_hover_text(tip)
                     .clicked()
             }
             None => {
@@ -200,6 +211,7 @@ impl App {
             });
             ui.add_space(4.0);
             let busy = v.install.busy();
+            let nix = update::is_nix_install();
             if update::repo().is_empty() {
                 ui.label(
                     "This copy is not linked to a GitHub repo, so it has nowhere to update \
@@ -209,10 +221,24 @@ impl App {
                 ui.label(RichText::new(format!("github.com/{}", update::repo())).weak());
                 ui.checkbox(updates, "Look for new versions by itself, once a day")
                     .on_hover_text("It only asks GitHub which version is the latest.");
+                if nix {
+                    ui.label(
+                        RichText::new(
+                            "Installed via Nix (/nix/store is read-only). Update with \
+                            nixos-rebuild or nix flake update.",
+                        )
+                        .weak(),
+                    );
+                }
             }
             if let Some(r) = &v.found {
                 ui.separator();
-                ui.strong(format!("Version {} is ready to install.", r.version));
+                let heading = if nix {
+                    format!("Version {} is available.", r.version)
+                } else {
+                    format!("Version {} is ready to install.", r.version)
+                };
+                ui.strong(heading);
                 egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| ui.label(&r.notes));
             }
             match &v.said {
@@ -228,9 +254,18 @@ impl App {
             }
             ui.add_space(8.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if v.found.is_some() {
-                    let text = RichText::new("Update now").color(Color32::WHITE);
-                    go = ui.add_enabled(!busy, egui::Button::new(text).fill(GREEN_FILL)).clicked();
+                if let Some(r) = &v.found {
+                    if nix {
+                        let text = RichText::new("Open release on GitHub").color(Color32::WHITE);
+                        if ui.add(egui::Button::new(text).fill(GREEN_FILL)).clicked() {
+                            sys::open_url(&update::release_url(Some(&r.version)));
+                        }
+                    } else {
+                        let text = RichText::new("Update now").color(Color32::WHITE);
+                        go = ui
+                            .add_enabled(!busy, egui::Button::new(text).fill(GREEN_FILL))
+                            .clicked();
+                    }
                 }
                 close = ui.button("Close").clicked();
                 if !update::repo().is_empty() && !busy {
